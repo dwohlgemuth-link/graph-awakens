@@ -1,7 +1,7 @@
 name: Build and release
 
-# Every push is checked and built. A new version number in package.json
-# on main additionally publishes a release with the ready-to-use extension.
+# Every push is checked and built. If the extension itself changed on main,
+# the next version is chosen automatically and published as a release.
 on:
   push:
     branches: [main]
@@ -19,44 +19,55 @@ jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.next.outputs.version }}
+      release: ${{ steps.next.outputs.release }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
+      - name: Choose the version
+        id: next
+        env:
+          NOTES_FILE: release-notes.md
+        run: node scripts/next-version.mjs
       - run: npm ci
       - run: npm run check
       - run: npm run build
-      - name: Make sure dist/ was committed up to date
-        run: git diff --exit-code --stat -- dist
-      - name: Read version
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+      - name: Pack
+        run: |
+          mv dist graph-awakens
+          zip -qr graph-awakens.zip graph-awakens
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: |
+            graph-awakens.zip
+            release-notes.md
 
   release:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: v${{ needs.build.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Publish release if this version is new
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.build.outputs.version }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "$TAG is already released, nothing to do."
-            exit 0
-          fi
-          cp -r dist graph-awakens
-          zip -qr graph-awakens.zip graph-awakens
           gh release create "$TAG" graph-awakens.zip \
             --target "$GITHUB_SHA" \
             --title "The Graph Awakens $TAG" \
-            --notes-file .github/release-notes.md \
-            --generate-notes \
+            --notes-file release-notes.md \
             --latest

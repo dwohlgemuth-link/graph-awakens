@@ -110,7 +110,7 @@ npm run build
 
 The finished extension is written to `dist/`, with no code loaded from a CDN.
 
-**Releases** publish themselves: raise the version with `npm version <x.y.z> --no-git-tag-version`, run the build, and push to `main`.
+**Releases** publish themselves: push to `main`, and if the extension changed, the next version is chosen, built and released. Commits starting with `feat:` raise the middle number, all others the last one.
 
 ## License
 

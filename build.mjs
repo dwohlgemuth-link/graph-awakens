@@ -32,8 +32,8 @@ for (const asset of ["manifest.json", "icons", "_locales"]) {
   await cp(`src/${asset}`, `dist/${asset}`, { recursive: true });
 }
 
-// package.json is the single source for the version number.
-const { version } = JSON.parse(await readFile("package.json", "utf8"));
+// Releases pass the version in; local builds use the one from package.json.
+const version = process.env.VERSION || JSON.parse(await readFile("package.json", "utf8")).version;
 const manifest = JSON.parse(await readFile("src/manifest.json", "utf8"));
 const { manifest_version, name, ...rest } = manifest;
 await writeFile("dist/manifest.json", `${JSON.stringify({ manifest_version, name, version, ...rest }, null, 2)}\n`);

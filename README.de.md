@@ -110,7 +110,7 @@ npm run build
 
 Die fertige Erweiterung landet in `dist/`, ohne Code von einem CDN zu laden.
 
-**Releases** entstehen von selbst: Version mit `npm version <x.y.z> --no-git-tag-version` erhöhen, neu bauen und auf `main` pushen.
+**Releases** entstehen von selbst: Auf `main` pushen genügt. Hat sich die Erweiterung geändert, wird die nächste Version bestimmt, gebaut und veröffentlicht. Commits, die mit `feat:` beginnen, erhöhen die mittlere Zahl, alle anderen die letzte.
 
 ## Lizenz
 
