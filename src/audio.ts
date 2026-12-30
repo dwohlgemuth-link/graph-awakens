@@ -1,6 +1,6 @@
 export interface AwakeningAudio {
   /** Schedules the whole intro on the audio clock, so it never drifts or stutters. */
-  start(): void;
+  start(lead: number): void;
   tick(): void;
   land(strength: number): void;
   roar(delay?: number): void;
@@ -421,7 +421,7 @@ export function createAwakeningAudio(): AwakeningAudio | null {
   let lastLanding = 0;
 
   return {
-    start: () => sound.timeline(context.currentTime + 0.02),
+    start: (lead) => sound.timeline(context.currentTime + lead),
     tick: () => sound.tick(context.currentTime + 0.01),
     land: (strength) => {
       const now = context.currentTime;

@@ -50,6 +50,6 @@ The build is self-contained in `dist/`; it does not load JavaScript from a CDN.
 
 MIT. See [LICENSE](LICENSE).
 
-Built with GitHub Copilot Fusion in the GitHub Copilot app.
+Started with GitHub Copilot Fusion in the GitHub Copilot app.
 
 Unofficial fan project, not affiliated with GitHub.

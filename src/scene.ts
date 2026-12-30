@@ -8,6 +8,9 @@ import { createTileLayer } from "./scene/tiles.js";
 import type { ContributionTile, Viewport } from "./scene/types.js";
 import type { AwakeningAudio } from "./audio.js";
 
+/** Seconds between scheduling the soundtrack and the first animated frame. */
+const START_LEAD = 0.25;
+
 export type { ContributionTile } from "./scene/types.js";
 
 export function awaken(
@@ -268,10 +271,13 @@ export function awaken(
       };
       warmUp();
 
-      frameId = requestAnimationFrame((now) => {
-        startTime = now;
+      frameId = requestAnimationFrame(() => {
+        // The callback's own timestamp is stale after the warm-up, so read the clock here.
+        // The lead gives the audio time to be scheduled; both then start at the same moment.
+        const now = performance.now();
+        audio?.start(START_LEAD);
+        startTime = now + START_LEAD * 1000;
         lastTime = now;
-        audio?.start();
         frame(now);
       });
     } catch (error) {
