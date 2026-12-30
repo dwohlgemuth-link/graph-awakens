@@ -1,4 +1,4 @@
-import { createAwakeningAudio } from "./audio.js";
+import { createAwakeningAudio, prepareAudio } from "./audio.js";
 import { text } from "./i18n.js";
 import { NOTICE_ID } from "./update.js";
 import { awaken, type ContributionTile } from "./scene.js";
@@ -48,6 +48,7 @@ if (location.hostname === "github.com" && !window.__graphAwakensArmed && !window
   } else {
     window.__graphAwakensArmed = true;
     reportState("armed");
+    void prepareAudio().catch(() => undefined);
 
     const onClick = async (event: MouseEvent) => {
       const notice = document.getElementById(NOTICE_ID);

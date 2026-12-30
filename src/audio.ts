@@ -1,5 +1,7 @@
 export interface AwakeningAudio {
-  /** Schedules the whole intro on the audio clock, so it never drifts or stutters. */
+  /** Resolves when the soundtrack is ready to play. */
+  ready: Promise<void>;
+  /** Plays the whole intro on the audio clock, so it never drifts. */
   start(lead: number): void;
   tick(): void;
   land(strength: number): void;
@@ -14,25 +16,17 @@ export interface AwakeningAudio {
   stop(): void;
 }
 
-export interface Soundscape {
-  tick(at: number): void;
-  land(at: number, strength: number): void;
-  timeline(at: number): void;
-  roar(at: number): void;
-  slam(at: number): void;
-}
-
 type Param = AudioParam;
 
-export function createSoundscape(context: BaseAudioContext, output: AudioNode): Soundscape {
-  const rate = context.sampleRate;
+const RATE = 48000;
 
-  // ---- shared material ----------------------------------------------------
-  const noise = context.createBuffer(1, rate * 4, rate);
+// ---- shared material --------------------------------------------------------
+function createMaterial() {
+  const noise = new AudioBuffer({ numberOfChannels: 1, length: RATE * 4, sampleRate: RATE });
   const white = noise.getChannelData(0);
   for (let i = 0; i < white.length; i += 1) white[i] = Math.random() * 2 - 1;
 
-  const impulse = context.createBuffer(2, Math.floor(rate * 3.4), rate);
+  const impulse = new AudioBuffer({ numberOfChannels: 2, length: Math.floor(RATE * 3.4), sampleRate: RATE });
   for (let channel = 0; channel < 2; channel += 1) {
     const data = impulse.getChannelData(channel);
     let low = 0;
@@ -41,10 +35,15 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
       // The tail gets darker over time, like a large stone hall.
       const smoothing = 0.55 - 0.47 * Math.min(1, t * 2.2);
       low += (Math.random() * 2 - 1 - low) * smoothing;
-      data[i] = low * Math.pow(1 - t, 3.2) * Math.min(1, i / (rate * 0.012));
+      data[i] = low * Math.pow(1 - t, 3.2) * Math.min(1, i / (RATE * 0.012));
     }
   }
+  return { noise, impulse };
+}
+type Material = ReturnType<typeof createMaterial>;
 
+// ---- instruments ------------------------------------------------------------
+function createBlocks(context: BaseAudioContext, { noise, impulse }: Material) {
   const saturate = (amount: number) => {
     const curve = new Float32Array(2048);
     for (let i = 0; i < curve.length; i += 1) {
@@ -57,21 +56,13 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
     return shaper;
   };
 
-  // ---- mix bus --------------------------------------------------------------
-  const limiter = context.createDynamicsCompressor();
-  limiter.threshold.value = -9;
-  limiter.knee.value = 6;
-  limiter.ratio.value = 12;
-  limiter.attack.value = 0.002;
-  limiter.release.value = 0.16;
-  limiter.connect(output);
   const dry = context.createGain();
-  dry.connect(limiter);
+  dry.connect(context.destination);
   const wet = context.createGain();
   wet.gain.value = 0.85;
   const reverb = context.createConvolver();
   reverb.buffer = impulse;
-  reverb.connect(wet).connect(limiter);
+  reverb.connect(wet).connect(context.destination);
 
   const channel = (send: number, pan = 0): GainNode => {
     const input = context.createGain();
@@ -120,7 +111,6 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
     return node;
   };
 
-  // ---- building blocks --------------------------------------------------------
   /** Short filtered click: the sound of one stone cube touching something. */
   const stone = (at: number, volume: number, pitch: number, pan = 0, send = 0.18) => {
     const gain = context.createGain();
@@ -215,14 +205,8 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
     low.connect(gain).connect(channel(0.3));
   };
 
-  const tick = (at: number) => stone(at, 0.35, 1900, 0, 0.12);
-
-  const land = (at: number, strength: number) => {
-    const force = Math.max(0.1, Math.min(1, strength));
-    stone(at, 0.2 + force * 0.4, 500 + Math.random() * 900, Math.random() * 1.4 - 0.7, 0.22);
-  };
-
-  const roar = (at: number) => {
+  /** The voice of the monster: growling throat with a moving mouth. */
+  const voice = (at: number) => {
     const length = 2.0;
     const out = channel(0.42);
     const drive = saturate(3.2);
@@ -243,8 +227,8 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
       lfo.connect(amount).connect(chop.gain);
     }
 
-    const contour = (voice: OscillatorNode, base: number) => {
-      const pitch = voice.frequency;
+    const contour = (string: OscillatorNode, base: number) => {
+      const pitch = string.frequency;
       pitch.setValueAtTime(base * 0.75, at);
       pitch.linearRampToValueAtTime(base * 1.55, at + 0.2);
       pitch.linearRampToValueAtTime(base * 1.3, at + 0.85);
@@ -259,12 +243,12 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
       [93, 0.26],
       [141, 0.12],
     ]) {
-      const voice = osc("sawtooth", base, at, length + 0.2);
-      contour(voice, base);
-      wobble.connect(voice.detune);
+      const string = osc("sawtooth", base, at, length + 0.2);
+      contour(string, base);
+      wobble.connect(string.detune);
       const gain = context.createGain();
       gain.gain.value = volume;
-      voice.connect(gain).connect(throat);
+      string.connect(gain).connect(throat);
     }
     const breath = context.createGain();
     breath.gain.value = 0.55;
@@ -302,25 +286,6 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
       [length, 0],
     ]);
     drive.connect(amp).connect(out);
-    boom(at + 0.02, 0.85, 95, 27, 1.5, 0.4);
-    // The squares it spits out rattle past the listener.
-    for (let i = 0; i < 44; i += 1) {
-      stone(at + 0.12 + (i / 44) * 1.5, 0.07 + Math.random() * 0.1, 900 + Math.random() * 1900, Math.random() * 1.8 - 0.9, 0.2);
-    }
-  };
-
-  /** Both fists: air rushes, impact, then rubble rains down and the screen cracks. */
-  const slam = (at: number) => {
-    sweep(at - 0.62, 0.62, 0.4, 170, 1300, 1.3, 0.94);
-    boom(at, 1.0, 130, 24, 2.0, 0.5);
-    boom(at + 0.035, 0.7, 210, 48, 0.5, 0.3);
-    for (let i = 0; i < 16; i += 1) {
-      snap(at + 0.01 + Math.pow(Math.random(), 2) * 0.4, 0.14 + Math.random() * 0.2, Math.random() * 1.8 - 0.9);
-    }
-    for (let i = 0; i < 18; i += 1) shard(at + 0.02 + Math.random() * 0.7, 0.07, Math.random() * 1.8 - 0.9);
-    for (let i = 0; i < 38; i += 1) {
-      stone(at + 0.5 + Math.random() * 1.2, 0.08 + Math.random() * 0.2, 300 + Math.random() * 900, Math.random() * 1.8 - 0.9, 0.3);
-    }
   };
 
   /** Electric crackle for the lightning. */
@@ -337,110 +302,272 @@ export function createSoundscape(context: BaseAudioContext, output: AudioNode): 
     band.connect(gate).connect(channel(0.4, pan));
   };
 
-  const timeline = (at: number) => {
-    // 0-4 s: something is wrong with the page.
-    drone(at + 0.7, 3.3, 0.18, 36.7);
-    for (let t = 1.05; t < 2.45; ) {
-      const tension = (t - 1.05) / 1.4;
-      stone(at + t, 0.035 + tension * 0.11, 1500 + Math.random() * 1700, Math.random() - 0.5, 0.1);
-      t += 0.12 - tension * 0.075 + Math.random() * 0.03;
-    }
-    stone(at + 2.5, 0.5, 1250, 0, 0.3);
-
-    // 3.4-5.5 s: cracks run through the page, tension rises.
-    for (let i = 0; i < 26; i += 1) {
-      const t = 3.44 + Math.pow(i / 26, 0.8) * 1.15 + Math.random() * 0.05;
-      snap(at + t, 0.07 + Math.random() * 0.13, Math.random() * 1.6 - 0.8);
-    }
-    boom(at + 4.0, 0.42, 82, 34, 0.9);
-    sweep(at + 4.3, 1.2, 0.2, 180, 2600, 1.1, 0.97);
-    drone(at + 4.2, 1.3, 0.18, 41.2);
-
-    // 5.5 s: the page shatters.
-    boom(at + 5.5, 1.0, 120, 26, 2.1, 0.5);
+  /** The page bursts. */
+  const blast = (at: number) => {
     const blast = context.createGain();
-    decay(blast.gain, at + 5.5, 0.6, 0.002, 0.8);
+    decay(blast.gain, at, 0.6, 0.002, 0.8);
     const blastTone = filter("lowpass", 9000);
-    blastTone.frequency.setValueAtTime(9000, at + 5.5);
-    blastTone.frequency.exponentialRampToValueAtTime(350, at + 6.3);
-    hiss(at + 5.5, 1.5).connect(blastTone).connect(blast).connect(channel(0.55));
-    for (let i = 0; i < 46; i += 1) {
-      const t = Math.pow(Math.random(), 1.9) * 1.35;
-      shard(at + 5.51 + t, 0.11 * (1 - t * 0.5), Math.random() * 1.8 - 0.9);
-    }
+    blastTone.frequency.setValueAtTime(9000, at);
+    blastTone.frequency.exponentialRampToValueAtTime(350, at + 0.8);
+    hiss(at, 1.5).connect(blastTone).connect(blast).connect(channel(0.55));
+  };
 
-    // 7-9.4 s: thousands of cubes rush together.
-    sweep(at + 6.7, 2.5, 0.13, 130, 1100, 0.8, 0.8);
-    drone(at + 6.6, 3.0, 0.2, 32.7);
-    for (let i = 0; i < 120; i += 1) {
-      const u = i / 120;
-      const t = 7.1 + 2.15 * (0.5 - Math.cos(Math.PI * (0.12 + u * 0.8)) * 0.5);
-      stone(at + t + Math.random() * 0.03, 0.04 + Math.random() * 0.09, 320 + Math.random() * 1200, Math.random() * 1.6 - 0.8, 0.24);
-    }
-    [8.0, 8.55, 9.1, 9.45].forEach((t, i) => boom(at + t, 0.22 + i * 0.05, 74 - i * 4, 31, 0.6, 0.4));
-
-    for (let t = 7.55; t < 9.8; t += 0.09 + Math.random() * 0.14) zap(at + t, 0.16, Math.random() * 1.6 - 0.8);
-
-    // 9.95 s: the eyes open.
-    const braam = context.createGain();
-    envelope(braam.gain, at + 9.92, [
+  /** The low brass hit when the eyes open. */
+  const braam = (at: number) => {
+    const swell = context.createGain();
+    envelope(swell.gain, at, [
       [0, 0],
       [0.05, 0.5],
       [0.35, 0.3],
       [1.0, 0],
     ]);
     const braamTone = filter("lowpass", 260, 2);
-    envelope(braamTone.frequency, at + 9.92, [
+    envelope(braamTone.frequency, at, [
       [0, 160],
       [0.12, 1100],
       [0.9, 180],
     ]);
     for (const frequency of [36.7, 55, 73.6, 110.4]) {
-      osc("sawtooth", frequency, at + 9.92, 1.1).connect(braamTone);
+      osc("sawtooth", frequency, at, 1.1).connect(braamTone);
     }
-    braamTone.connect(saturate(1.8)).connect(braam).connect(channel(0.6));
-
-    // Inhale, then the roar.
-    sweep(at + 10.42, 0.5, 0.42, 260, 1500, 1.6, 0.92);
-    roar(at + 10.95);
-
-    // 14 s: the fists come down. Afterwards a slow heartbeat remains.
-    slam(at + 14);
-    for (let i = 0; i < 12; i += 1) {
-      const beat = Math.ceil((15.6 + i / 1.15) * 1.15) / 1.15;
-      boom(at + beat, 0.16, 62, 38, 0.22, 0.15);
-      boom(at + beat + 0.21, 0.1, 56, 36, 0.2, 0.15);
-    }
+    braamTone.connect(saturate(1.8)).connect(swell).connect(channel(0.6));
   };
 
-  return { tick, land, timeline, roar, slam };
+  return { stone, boom, snap, shard, sweep, drone, voice, zap, blast, braam };
+}
+type Blocks = ReturnType<typeof createBlocks>;
+
+// ---- score --------------------------------------------------------------------
+const roar = (b: Blocks, at: number) => {
+  b.voice(at);
+  b.boom(at + 0.02, 0.85, 95, 27, 1.5, 0.4);
+  // The squares it spits out rattle past the listener.
+  for (let i = 0; i < 44; i += 1) {
+    b.stone(at + 0.12 + (i / 44) * 1.5, 0.07 + Math.random() * 0.1, 900 + Math.random() * 1900, Math.random() * 1.8 - 0.9, 0.2);
+  }
+};
+
+/** Both fists: air rushes, impact, then rubble rains down and the screen cracks. */
+const slam = (b: Blocks, at: number) => {
+  b.sweep(at - 0.62, 0.62, 0.4, 170, 1300, 1.3, 0.94);
+  b.boom(at, 1.0, 130, 24, 2.0, 0.5);
+  b.boom(at + 0.035, 0.7, 210, 48, 0.5, 0.3);
+  for (let i = 0; i < 16; i += 1) {
+    b.snap(at + 0.01 + Math.pow(Math.random(), 2) * 0.4, 0.14 + Math.random() * 0.2, Math.random() * 1.8 - 0.9);
+  }
+  for (let i = 0; i < 18; i += 1) b.shard(at + 0.02 + Math.random() * 0.7, 0.07, Math.random() * 1.8 - 0.9);
+  for (let i = 0; i < 38; i += 1) {
+    b.stone(at + 0.5 + Math.random() * 1.2, 0.08 + Math.random() * 0.2, 300 + Math.random() * 900, Math.random() * 1.8 - 0.9, 0.3);
+  }
+};
+
+const timeline = (b: Blocks, at: number) => {
+  // 0-4 s: something is wrong with the page.
+  b.drone(at + 0.7, 3.3, 0.18, 36.7);
+  for (let t = 1.05; t < 2.45; ) {
+    const tension = (t - 1.05) / 1.4;
+    b.stone(at + t, 0.035 + tension * 0.11, 1500 + Math.random() * 1700, Math.random() - 0.5, 0.1);
+    t += 0.12 - tension * 0.075 + Math.random() * 0.03;
+  }
+  b.stone(at + 2.5, 0.5, 1250, 0, 0.3);
+
+  // 3.4-5.5 s: cracks run through the page, tension rises.
+  for (let i = 0; i < 26; i += 1) {
+    const t = 3.44 + Math.pow(i / 26, 0.8) * 1.15 + Math.random() * 0.05;
+    b.snap(at + t, 0.07 + Math.random() * 0.13, Math.random() * 1.6 - 0.8);
+  }
+  b.boom(at + 4.0, 0.42, 82, 34, 0.9);
+  b.sweep(at + 4.3, 1.2, 0.2, 180, 2600, 1.1, 0.97);
+  b.drone(at + 4.2, 1.3, 0.18, 41.2);
+
+  // 5.5 s: the page shatters.
+  b.boom(at + 5.5, 1.0, 120, 26, 2.1, 0.5);
+  b.blast(at + 5.5);
+  for (let i = 0; i < 46; i += 1) {
+    const t = Math.pow(Math.random(), 1.9) * 1.35;
+    b.shard(at + 5.51 + t, 0.11 * (1 - t * 0.5), Math.random() * 1.8 - 0.9);
+  }
+
+  // 7-9.4 s: thousands of cubes rush together.
+  b.sweep(at + 6.7, 2.5, 0.13, 130, 1100, 0.8, 0.8);
+  b.drone(at + 6.6, 3.0, 0.2, 32.7);
+  for (let i = 0; i < 120; i += 1) {
+    const u = i / 120;
+    const t = 7.1 + 2.15 * (0.5 - Math.cos(Math.PI * (0.12 + u * 0.8)) * 0.5);
+    b.stone(at + t + Math.random() * 0.03, 0.04 + Math.random() * 0.09, 320 + Math.random() * 1200, Math.random() * 1.6 - 0.8, 0.24);
+  }
+  [8.0, 8.55, 9.1, 9.45].forEach((t, i) => b.boom(at + t, 0.22 + i * 0.05, 74 - i * 4, 31, 0.6, 0.4));
+
+  for (let t = 7.55; t < 9.8; t += 0.09 + Math.random() * 0.14) b.zap(at + t, 0.16, Math.random() * 1.6 - 0.8);
+
+  // 9.95 s: the eyes open.
+  b.braam(at + 9.92);
+
+  // Inhale, then the roar.
+  b.sweep(at + 10.42, 0.5, 0.42, 260, 1500, 1.6, 0.92);
+  roar(b, at + 10.95);
+
+  // 14 s: the fists come down. Afterwards a slow heartbeat remains.
+  slam(b, at + 14);
+  for (let i = 0; i < 12; i += 1) {
+    const beat = Math.ceil((15.6 + i / 1.15) * 1.15) / 1.15;
+    b.boom(at + beat, 0.16, 62, 38, 0.22, 0.15);
+    b.boom(at + beat + 0.21, 0.1, 56, 36, 0.2, 0.15);
+  }
+};
+
+// ---- rendering ------------------------------------------------------------------
+interface Cue {
+  at: number;
+  play(blocks: Blocks, offset: number): void;
+}
+
+/** Writes a score down as a list of cues instead of playing it. */
+function writeDown(score: (blocks: Blocks) => void): Cue[] {
+  const cues: Cue[] = [];
+  const recorder = new Proxy({} as Blocks, {
+    get: (_, name: string) => (at: number, ...rest: unknown[]) => {
+      cues.push({
+        at,
+        play: (blocks, offset) =>
+          (blocks as unknown as Record<string, (at: number, ...rest: unknown[]) => void>)[name](at - offset, ...rest),
+      });
+    },
+  });
+  score(recorder);
+  return cues;
+}
+
+/** Longest instrument plus the reverb tail. */
+const TAIL = 6.6;
+const PART = 4;
+
+/**
+ * Renders a score ahead of time. Playing its thousands of voices live overloads the
+ * browser's audio thread next to a 3D scene, which is audible as gaps and crackling.
+ */
+async function render(material: Material, seconds: number, score: (blocks: Blocks) => void): Promise<AudioBuffer> {
+  const cues = writeDown(score);
+  const result = new AudioBuffer({ numberOfChannels: 2, length: Math.ceil(seconds * RATE), sampleRate: RATE });
+  const parts: Promise<void>[] = [];
+  for (let from = 0; from < seconds; from += PART) {
+    const own = cues.filter((cue) => cue.at >= from && cue.at < from + PART);
+    if (own.length === 0) continue;
+    // Hands control back to the page between the parts, so it never freezes.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const length = Math.ceil(Math.min(PART + TAIL, seconds - from) * RATE);
+    const context = new OfflineAudioContext(2, length, RATE);
+    const blocks = createBlocks(context, material);
+    for (const cue of own) cue.play(blocks, from);
+    parts.push(
+      context.startRendering().then((part) => {
+        const offset = Math.round(from * RATE);
+        for (let channel = 0; channel < 2; channel += 1) {
+          const target = result.getChannelData(channel);
+          const source = part.getChannelData(channel);
+          const end = Math.min(source.length, target.length - offset);
+          for (let i = 0; i < end; i += 1) target[offset + i] += source[i];
+        }
+      }),
+    );
+  }
+  await Promise.all(parts);
+  return result;
+}
+
+/** The slam's rushing air starts before the impact, so its recording does too. */
+const SLAM_LEAD = 0.7;
+const LANDINGS = 10;
+
+async function renderSounds() {
+  const material = createMaterial();
+  const landing = (b: Blocks) => {
+    for (let i = 0; i < LANDINGS; i += 1) b.stone(i * 0.5, 1, 500 + Math.random() * 900, Math.random() * 1.4 - 0.7, 0.22);
+  };
+  const [intro, tick, landings, roars, slams] = await Promise.all([
+    render(material, 28, (b) => timeline(b, 0)),
+    render(material, 1.5, (b) => b.stone(0, 0.35, 1900, 0, 0.12)),
+    render(material, LANDINGS * 0.5, landing),
+    render(material, 5.5, (b) => roar(b, 0)),
+    render(material, 6.5, (b) => slam(b, SLAM_LEAD)),
+  ]);
+  return { intro, tick, landings, roars, slams };
+}
+type Sounds = Awaited<ReturnType<typeof renderSounds>>;
+
+let prepared: Promise<Sounds> | undefined;
+
+/** Starts rendering the soundtrack in the background; the work is done only once. */
+export function prepareAudio(): Promise<Sounds> {
+  prepared ??= renderSounds().catch((error) => {
+    prepared = undefined;
+    throw error;
+  });
+  return prepared;
 }
 
 export function createAwakeningAudio(): AwakeningAudio | null {
-  if (!window.AudioContext) return null;
-  const context = new AudioContext({ latencyHint: "interactive" });
+  if (!window.AudioContext || !window.OfflineAudioContext) return null;
+  // Slightly larger blocks than "interactive": the picture follows the sound anyway.
+  const context = new AudioContext({ latencyHint: "balanced" });
   const master = context.createGain();
-  master.gain.value = 1;
   master.connect(context.destination);
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -9;
+  limiter.knee.value = 6;
+  limiter.ratio.value = 12;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.16;
+  limiter.connect(master);
   void context.resume();
-  const sound = createSoundscape(context, master);
+
+  let sounds: Sounds | undefined;
+  let stopped = false;
+  const ready = prepareAudio().then(
+    (result) => {
+      sounds = result;
+    },
+    () => undefined, // Without sound the show still goes on.
+  );
   let lastLanding = 0;
   let startedAt: number | null = null;
 
+  const play = (buffer: AudioBuffer | undefined, at: number, offset = 0, length?: number, volume = 1) => {
+    if (!buffer || stopped) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const gain = context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(limiter);
+    // Whatever should already have been heard is skipped, so the rest stays in time.
+    const late = Math.max(0, context.currentTime - at);
+    source.start(at + late, offset + late, length);
+    source.onended = () => gain.disconnect();
+  };
+
   return {
+    ready,
     start: (lead) => {
       startedAt = context.currentTime + lead;
-      sound.timeline(startedAt);
+      const at = startedAt;
+      // On a slow device the sound may be ready later; it then joins in at the right place.
+      if (sounds) play(sounds.intro, at);
+      else void ready.then(() => play(sounds?.intro, at));
     },
-    tick: () => sound.tick(context.currentTime + 0.01),
+    tick: () => {
+      void ready.then(() => {
+        if (startedAt === null) play(sounds?.tick, context.currentTime + 0.01);
+      });
+    },
     land: (strength) => {
       const now = context.currentTime;
       if (now - lastLanding < 0.018) return;
       lastLanding = now;
-      sound.land(now + 0.005, strength);
+      const force = Math.max(0.1, Math.min(1, strength));
+      play(sounds?.landings, now + 0.005, Math.floor(Math.random() * LANDINGS) * 0.5, 0.48, 0.2 + force * 0.4);
     },
-    roar: (at) => sound.roar(Math.max(context.currentTime, (startedAt ?? 0) + at)),
-    slam: (at) => sound.slam(Math.max(context.currentTime, (startedAt ?? 0) + at)),
+    roar: (at) => play(sounds?.roars, (startedAt ?? 0) + at),
+    slam: (at) => play(sounds?.slams, (startedAt ?? 0) + at - SLAM_LEAD),
     position: (now) => {
       if (startedAt === null || context.state !== "running") return null;
       const estimate = context.currentTime - (context.outputLatency || context.baseLatency || 0);
@@ -452,6 +579,7 @@ export function createAwakeningAudio(): AwakeningAudio | null {
       return (Math.abs(measured - estimate) < 0.5 ? measured : estimate) - startedAt;
     },
     stop: () => {
+      stopped = true;
       master.gain.setTargetAtTime(0, context.currentTime, 0.04);
       window.setTimeout(() => void context.close(), 250);
     },

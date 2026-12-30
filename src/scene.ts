@@ -284,7 +284,8 @@ export function awaken(
       };
       warmUp();
 
-      frameId = requestAnimationFrame(() => {
+      const begin = () => {
+        if (disposed) return;
         // The callback's own timestamp is stale after the warm-up, so read the clock here.
         // The lead gives the audio time to be scheduled; both then start at the same moment.
         const now = performance.now();
@@ -292,6 +293,11 @@ export function awaken(
         startTime = now + START_LEAD * 1000;
         lastTime = now;
         frame(now);
+      };
+      // Usually the soundtrack has been ready for a long time. If not, the page simply waits a moment.
+      const patience = new Promise<void>((resolve) => window.setTimeout(resolve, 2500));
+      void Promise.race([audio?.ready, patience]).then(() => {
+        if (!disposed) frameId = requestAnimationFrame(begin);
       });
     } catch (error) {
       shutdown();
