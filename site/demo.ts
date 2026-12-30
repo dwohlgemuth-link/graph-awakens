@@ -1,6 +1,6 @@
 // Runs the extension's own scene on the website, without the extension.
 // An extension can capture the tab; a page cannot, so the page draws itself into an image.
-import { createAwakeningAudio } from "../src/audio.js";
+import { createAwakeningAudio, prepareAudio } from "../src/audio.js";
 import { awaken, type ContributionTile } from "../src/scene.js";
 
 const pictures = new Map<string, Promise<string>>();
@@ -82,6 +82,9 @@ function drawTiles(tiles: ContributionTile[]): string {
   }
   return canvas.toDataURL("image/png");
 }
+
+// Rendered as soon as the demo is loaded, long before the first click.
+void prepareAudio().catch(() => undefined);
 
 const timeout = (milliseconds: number) =>
   new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout")), milliseconds));
