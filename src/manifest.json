@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "The Graph Awakens",
-  "version": "1.3.0",
+  "version": "1.0.0",
   "description": "Your GitHub contribution graph escapes the page and assembles into a voxel monster.",
   "permissions": ["activeTab", "scripting"],
   "background": {
