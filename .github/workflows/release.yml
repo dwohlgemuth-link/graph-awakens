@@ -2,6 +2,7 @@ name: Build and release
 
 # Every push is checked and built. If the extension itself changed on main,
 # the next version is chosen automatically and published as a release.
+# The website is rebuilt every time and always shows the newest version.
 on:
   push:
     branches: [main]
@@ -21,6 +22,7 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
       release: ${{ steps.next.outputs.release }}
+      pages: ${{ steps.pages.outputs.enabled }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,6 +41,18 @@ jobs:
       - run: npm run build
         env:
           VERSION: ${{ steps.next.outputs.version }}
+      - run: npm run site
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+      - name: Check whether GitHub Pages is switched on
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: _site
       - name: Pack
         run: |
           mv dist graph-awakens
@@ -73,3 +87,21 @@ jobs:
             --title "The Graph Awakens $TAG" \
             --notes-file release-notes.md \
             --latest
+
+  website:
+    needs: [build, release]
+    # Runs after a release, or directly when there was nothing to release.
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.release.result != 'failure' &&
+      needs.build.outputs.pages == 'true' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy

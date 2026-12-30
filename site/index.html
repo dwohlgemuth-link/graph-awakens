@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Graph Awakens: a monster made of your GitHub contributions</title>
+<meta name="description" content="Click one square on your GitHub contribution graph: the page shatters and a roaring voxel monster rises from the pieces. Free browser extension, try it live.">
+<meta name="author" content="Damon C. Wohlgemuth-Link">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d1117">
+<link rel="canonical" href="https://dwohlgemuth-link.github.io/graph-awakens/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Graph Awakens">
+<meta property="og:description" content="Click one square on your GitHub graph. It clicks back. Try it live in your browser.">
+<meta property="og:url" content="https://dwohlgemuth-link.github.io/graph-awakens/">
+<meta property="og:image" content="https://dwohlgemuth-link.github.io/graph-awakens/images/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="images/icon.png">
+<style>
+:root{--bg:#0d1117;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--text:#f5f6f7;--muted:#b9bec4;--accent:#39d353;--green:#39d353}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+html[lang=en] [lang=de],html[lang=de] [lang=en]{display:none}
+body{font:16px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 600px at 8% 0,rgba(38,166,65,.2),transparent 70%),radial-gradient(800px 600px at 100% 100%,rgba(14,68,41,.35),transparent 70%)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wrap{width:min(1100px,100% - 40px);margin-inline:auto}
+header{position:sticky;top:0;z-index:5;background:rgba(13,17,23,.8);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--text);white-space:nowrap}
+.brand img{width:28px;height:28px}
+nav{display:flex;gap:20px;margin-left:auto}
+nav a{color:var(--muted);font-size:14px}
+.lang{display:flex;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.lang button{font:600 13px/1 inherit;font-family:inherit;color:var(--muted);background:none;border:0;border-radius:5px;padding:7px 10px;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--accent);color:#000}
+.hero{text-align:center;padding:48px 0 40px}
+.hero>img{border-radius:28px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+h1{font:600 clamp(36px,6vw,64px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:28px 0 12px;letter-spacing:-.01em}
+.sub{font-size:clamp(17px,2.2vw,22px);color:var(--muted);max-width:660px;margin-inline:auto}
+.pills{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:26px 0 32px;list-style:none}
+.pills li{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 16px;font-size:14px}
+.pills li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:9px;vertical-align:middle}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:200px;padding:11px 24px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);font-weight:600;transition:transform .15s,filter .15s}
+.btn:hover{text-decoration:none;transform:translateY(-2px);filter:brightness(1.12)}
+.btn small{font-weight:400;font-size:12px;opacity:.75}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#000}
+.meta{margin-top:16px;font-size:14px;color:var(--muted)}
+.note{max-width:700px;margin:28px auto 0;text-align:left;padding:16px 20px;border:1px solid var(--line);border-left:3px solid #f2c14e;border-radius:8px;background:var(--card);font-size:14px;color:var(--muted)}
+.note strong{color:var(--text)}
+section{padding:56px 0}
+h2{font-size:clamp(26px,3.4vw,34px);font-weight:600;text-align:center;line-height:1.25}
+.lead{text-align:center;color:var(--muted);margin:8px auto 32px;max-width:640px}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:24px}
+.tabs button{font:inherit;color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:8px 16px;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.stage{display:flex;justify-content:center}
+.shot{padding:0;border:0;background:none;cursor:zoom-in;max-width:100%}
+.shot img{display:block;width:auto;height:auto;max-width:100%;max-height:760px;border:1px solid var(--line);border-radius:10px;box-shadow:0 20px 40px rgba(0,0,0,.45)}
+.shot[hidden]{display:none}
+dialog{margin:auto;width:min(1320px,96vw);max-height:94vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#161b22;padding:12px;color:var(--text)}
+dialog::backdrop{background:rgba(0,0,0,.82)}
+dialog img{display:block;max-width:100%;height:auto;margin-inline:auto;cursor:zoom-out}
+dialog button{position:sticky;top:0;float:right;z-index:1;font:inherit;width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:#2c2f33;color:var(--text);cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:32px}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:24px}
+.card h3{font-size:18px;font-weight:600;margin-bottom:8px}
+.card p{color:var(--muted);font-size:15px}
+ol.steps{list-style:none;counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:32px}
+ol.steps li{counter-increment:s;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:22px;color:var(--muted);font-size:15px}
+ol.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;margin-bottom:12px;border-radius:50%;background:var(--accent);color:#000;font-weight:700}
+ol.steps strong{display:block;color:var(--text);font-size:16px}
+.faq{max-width:780px;margin:32px auto 0}
+details{border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:8px}
+summary{cursor:pointer;padding:14px 18px;font-weight:600}
+details p{padding:0 18px 16px;color:var(--muted)}
+code{font-family:"Cascadia Code",Consolas,monospace;font-size:.92em;background:rgba(255,255,255,.08);border-radius:4px;padding:1px 5px}
+.links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:28px}
+.links .btn{min-width:0;font-weight:400}
+footer{border-top:1px solid var(--line);padding:36px 0 48px;text-align:center;font-size:14px;color:var(--muted)}
+footer p{max-width:720px;margin:8px auto 0}
+@media(max-width:860px){nav{display:none}.lang{margin-left:auto}}
+@media(max-width:480px){.btn{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+.graph{width:fit-content;max-width:100%;margin:0 auto 28px;padding:20px 22px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.cells{display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px;gap:4px;cursor:pointer;touch-action:manipulation}
+.cells i{border-radius:2px;background:#161b22;outline:1px solid rgba(255,255,255,.05);outline-offset:-1px}
+.cells i[data-level="1"]{background:#0e4429}.cells i[data-level="2"]{background:#006d32}.cells i[data-level="3"]{background:#26a641}.cells i[data-level="4"]{background:#39d353}
+.cells i:hover{outline:2px solid var(--text);outline-offset:0}
+.hint{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 20px;margin-top:14px;font-size:14px;color:var(--muted);text-align:left}
+.hint button{font:600 14px/1 inherit;font-family:inherit;color:#000;background:var(--accent);border:0;border-radius:8px;padding:10px 16px;cursor:pointer}
+.graph.busy{opacity:.7}.graph.busy *{cursor:progress}
+.stage video{display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid var(--line);border-radius:10px;background:#000}
+.stage [role=tabpanel]{max-width:100%}.stage #p0{width:1000px}
+.stage [hidden]{display:none}
+.end-show{position:fixed;top:max(16px,env(safe-area-inset-top));right:16px;z-index:2147483647;width:44px;height:44px;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(0,0,0,.5);color:#fff;font:18px/1 system-ui,sans-serif;cursor:pointer}
+@media(max-width:940px){.cells i:nth-child(-n+189){display:none}}
+@media(max-width:480px){.graph{padding:16px 14px}.cells{grid-template-rows:repeat(7,10px);grid-auto-columns:10px;gap:3px;justify-content:center}.cells i:nth-child(-n+224){display:none}.hint{justify-content:center;text-align:center}.hint button{width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="images/icon.png" alt=""><span>The Graph Awakens</span></a>
+    <nav>
+      <a href="#preview"><span lang="en">Preview</span><span lang="de">Vorschau</span></a>
+      <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a>
+      <a href="#start"><span lang="en">Quick start</span><span lang="de">Schnellstart</span></a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/dwohlgemuth-link/graph-awakens">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language / Sprache">
+      <button type="button" data-set="en" aria-pressed="true">EN</button>
+      <button type="button" data-set="de" aria-pressed="false">DE</button>
+    </div>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <div class="hero">
+    <img src="images/icon.svg" alt="App icon" width="112" height="112">
+    <h1>The Graph Awakens</h1>
+    <p class="sub" lang="en">Click one square on your GitHub graph. It clicks back.</p>
+    <p class="sub" lang="de">Klick ein Kästchen in deinem GitHub-Graph. Es klickt zurück.</p>
+    <ul class="pills">
+      <li><span lang="en">Real 3D in your browser</span><span lang="de">Echtes 3D im Browser</span></li>
+      <li><span lang="en">Follows your mouse</span><span lang="de">Folgt deiner Maus</span></li>
+      <li><span lang="en">Live-made sound</span><span lang="de">Live erzeugter Sound</span></li>
+      <li><span lang="en">No tracking</span><span lang="de">Kein Tracking</span></li>
+    </ul>
+    <div class="graph" id="graph">
+      <div class="cells" aria-hidden="true"></div>
+      <div class="hint">
+        <span lang="en"><strong>Try it right here:</strong> click any square, sound on.<br>Contains short flashes and strong shaking.</span><span lang="de"><strong>Probier es direkt hier:</strong> Kästchen anklicken, Ton an.<br>Enthält kurze Lichtblitze und starkes Wackeln.</span>
+        <button type="button" id="wake"><span lang="en">Wake it up</span><span lang="de">Aufwecken</span></button>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/dwohlgemuth-link/graph-awakens/releases/latest/download/graph-awakens.zip">
+        <span lang="en">Download extension</span><span lang="de">Erweiterung herunterladen</span>
+        <small>%VERSION% · graph-awakens.zip</small>
+      </a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/graph-awakens">
+        GitHub
+        <small><span lang="en">Source code &amp; releases</span><span lang="de">Quellcode &amp; Releases</span></small>
+      </a>
+    </div>
+    <p class="meta" lang="en">Free and open source (MIT) · Chrome and Edge 120 or newer, on a computer</p>
+    <p class="meta" lang="de">Kostenlos und Open Source (MIT) · Chrome und Edge ab Version 120, am Computer</p>
+  </div>
+
+  <section id="preview">
+    <h2><span lang="en">See it in action</span><span lang="de">So sieht es aus</span></h2>
+    <p class="lead" lang="en">Recorded on a real GitHub profile. The pictures show the demo page; click them to enlarge.</p>
+    <p class="lead" lang="de">Aufgenommen auf einem echten GitHub-Profil. Die Bilder zeigen die Demo-Seite, zum Vergrößern anklicken.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="t0" aria-controls="p0" aria-selected="true"><span lang="en">Video</span><span lang="de">Video</span></button>
+      <button type="button" role="tab" id="t1" aria-controls="p1" aria-selected="false" tabindex="-1"><span lang="en">Shatter</span><span lang="de">Zerspringen</span></button>
+      <button type="button" role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1"><span lang="en">Roar</span><span lang="de">Brüllen</span></button>
+      <button type="button" role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1"><span lang="en">Slam</span><span lang="de">Faustschlag</span></button>
+    </div>
+    <div class="stage">
+      <div role="tabpanel" id="p0" aria-labelledby="t0"><video src="demo.mp4" poster="images/poster.jpg" controls playsinline preload="none"></video></div>
+      <button type="button" class="shot" role="tabpanel" id="p1" aria-labelledby="t1" hidden><img src="images/shatter.jpg" width="1280" height="720" loading="lazy" alt="The page breaks into shards" data-alt-de="Die Seite zerspringt in Scherben"></button>
+      <button type="button" class="shot" role="tabpanel" id="p2" aria-labelledby="t2" hidden><img src="images/roar.jpg" width="1280" height="720" loading="lazy" alt="The monster roars green cubes at the camera" data-alt-de="Das Monster brüllt grüne Würfel in die Kamera"></button>
+      <button type="button" class="shot" role="tabpanel" id="p3" aria-labelledby="t3" hidden><img src="images/slam.jpg" width="1280" height="720" loading="lazy" alt="Both fists hit the ground and the screen cracks" data-alt-de="Beide Fäuste treffen den Boden und der Bildschirm bekommt Risse"></button>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2><span lang="en">Your commits, but angry</span><span lang="de">Deine Commits, nur wütend</span></h2>
+    <div class="grid">
+      <article class="card">
+        <h3><span lang="en">Your page, your graph</span><span lang="de">Deine Seite, dein Graph</span></h3>
+        <p lang="en">The shards show the very page you were looking at, and the roar spits out squares in your graph's own colors.</p>
+    <p lang="de">Die Scherben zeigen genau die Seite, auf der du gerade warst, und das Brüllen spuckt Kästchen in den Farben deines Graphen.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">A monster made of cubes</span><span lang="de">Ein Monster aus Würfeln</span></h3>
+        <p lang="en">Up to 14,000 voxels with a hinged jaw, a beating glow and eyes that blink.</p>
+    <p lang="de">Bis zu 14.000 Würfel mit beweglichem Kiefer, pulsierendem Leuchten und blinzelnden Augen.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">It watches you</span><span lang="de">Es beobachtet dich</span></h3>
+        <p lang="en">The head follows your mouse. Click it and it roars, click again and it smashes the ground.</p>
+    <p lang="de">Der Kopf folgt deiner Maus. Klick es an und es brüllt, klick noch mal und es schlägt auf den Boden.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Sound without sound files</span><span lang="de">Sound ohne Sounddateien</span></h3>
+        <p lang="en">Every crack, zap and roar is synthesized live in your browser.</p>
+    <p lang="de">Jedes Knacken, Blitzen und Brüllen wird live in deinem Browser erzeugt.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Works with any graph</span><span lang="de">Läuft mit jedem Graphen</span></h3>
+        <p lang="en">Even a nearly empty one wakes something up.</p>
+    <p lang="de">Selbst ein fast leerer weckt etwas auf.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Private</span><span lang="de">Privat</span></h3>
+        <p lang="en">No tracking, no storage, no requests of its own. It only runs when you click its icon.</p>
+    <p lang="de">Kein Tracking, kein Speichern, keine eigenen Anfragen. Sie läuft nur, wenn du auf ihr Symbol klickst.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="start">
+    <h2><span lang="en">Quick start</span><span lang="de">Schnellstart</span></h2>
+    <ol class="steps">
+      <li><strong><span lang="en">Download</span><span lang="de">Herunterladen</span></strong><span lang="en">Download the ZIP and unpack it.</span><span lang="de">ZIP herunterladen und entpacken.</span></li>
+      <li><strong><span lang="en">Load it</span><span lang="de">Laden</span></strong><span lang="en">Open <code>chrome://extensions</code> or <code>edge://extensions</code>, turn on Developer mode, choose “Load unpacked” and select the folder.</span><span lang="de"><code>chrome://extensions</code> oder <code>edge://extensions</code> öffnen, Entwicklermodus einschalten, „Entpackte Erweiterung laden“ wählen und den Ordner auswählen.</span></li>
+      <li><strong><span lang="en">Arm it</span><span lang="de">Scharf schalten</span></strong><span lang="en">Open a GitHub profile and click the extension icon. A green ON appears.</span><span lang="de">Ein GitHub-Profil öffnen und auf das Symbol der Erweiterung klicken. Ein grünes ON erscheint.</span></li>
+      <li><strong><span lang="en">Click a square</span><span lang="de">Kästchen anklicken</span></strong><span lang="en">Sound on. <code>Esc</code> ends the show and brings the page back.</span><span lang="de">Ton an. <code>Esc</code> beendet die Show und bringt die Seite zurück.</span></li>
+    </ol>
+  </section>
+
+  <section id="faq">
+    <h2>FAQ</h2>
+    <div class="faq">
+      <details>
+        <summary><span lang="en">Does it change my GitHub profile?</span><span lang="de">Verändert es mein GitHub-Profil?</span></summary>
+        <p lang="en">No. Everything is drawn on top of the page. Press Esc and it is back, untouched.</p>
+    <p lang="de">Nein. Alles wird nur über die Seite gezeichnet. Mit Esc ist sie unverändert wieder da.</p>
+      </details>
+      <details>
+        <summary><span lang="en">What can the extension see?</span><span lang="de">Was kann die Erweiterung sehen?</span></summary>
+        <p lang="en">Only the tab where you click its icon, and it only works on github.com. The picture of the page stays in memory and is discarded when the show ends.</p>
+    <p lang="de">Nur den Tab, in dem du auf ihr Symbol klickst, und sie arbeitet nur auf github.com. Das Bild der Seite bleibt im Arbeitsspeicher und wird am Ende der Show verworfen.</p>
+      </details>
+      <details>
+        <summary><span lang="en">Why is it not in the Chrome Web Store?</span><span lang="de">Warum ist sie nicht im Chrome Web Store?</span></summary>
+        <p lang="en">For now it is only available here and on GitHub, so you load it by hand. It does not update itself; download the new ZIP for a new version.</p>
+    <p lang="de">Bisher gibt es sie nur hier und auf GitHub, deshalb lädst du sie von Hand. Sie aktualisiert sich nicht selbst, für eine neue Version lädst du das neue ZIP.</p>
+      </details>
+      <details>
+        <summary><span lang="en">Does it work on a phone?</span><span lang="de">Funktioniert es auf dem Handy?</span></summary>
+        <p lang="en">The demo on this page does. The extension needs Chrome or Edge on a computer.</p>
+    <p lang="de">Die Demo auf dieser Seite schon. Die Erweiterung braucht Chrome oder Edge am Computer.</p>
+      </details>
+      <details>
+        <summary><span lang="en">It stutters. What can I do?</span><span lang="de">Es ruckelt. Was kann ich tun?</span></summary>
+        <p lang="en">Turn on hardware acceleration in the browser settings and close other heavy tabs.</p>
+    <p lang="de">Hardwarebeschleunigung in den Browser-Einstellungen einschalten und andere aufwendige Tabs schließen.</p>
+      </details>
+    </div>
+    <div class="links">
+      <a class="btn" href="https://github.com/dwohlgemuth-link/graph-awakens#readme"><span lang="en">Documentation</span><span lang="de">Dokumentation</span></a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/graph-awakens/issues"><span lang="en">Report a problem</span><span lang="de">Problem melden</span></a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/graph-awakens#privacy"><span lang="en">Privacy</span><span lang="de">Datenschutz</span></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 Damon C. Wohlgemuth-Link · <a href="https://github.com/dwohlgemuth-link/graph-awakens/blob/main/LICENSE"><span lang="en">MIT License</span><span lang="de">MIT-Lizenz</span></a></div>
+    <p lang="en">This page uses no cookies, tracking or third-party services; only your language choice is stored in your browser. It is hosted on GitHub Pages, so GitHub processes your IP address.</p>
+    <p lang="de">Diese Seite nutzt keine Cookies, kein Tracking und keine Dienste von Dritten; nur deine Sprachwahl wird in deinem Browser gespeichert. Sie wird über GitHub Pages bereitgestellt, daher verarbeitet GitHub deine IP-Adresse.</p>
+    <p lang="en">Started with GitHub Copilot Fusion. Unofficial fan project, not affiliated with GitHub.</p>
+    <p lang="de">Gestartet mit GitHub Copilot Fusion. Inoffizielles Fan-Projekt, steht in keiner Verbindung zu GitHub.</p>
+  </div>
+</footer>
+
+<dialog id="box">
+  <button type="button" aria-label="Close">✕</button>
+  <img alt="">
+</dialog>
+
+<script>
+(() => {
+  const $$ = s => [...document.querySelectorAll(s)];
+  const images = $$('.shot img');
+  images.forEach(i => i.dataset.altEn = i.alt);
+
+  const setLanguage = lang => {
+    document.documentElement.lang = lang;
+    $$('[data-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.set === lang));
+    images.forEach(i => {
+      i.alt = lang === 'de' ? i.dataset.altDe : i.dataset.altEn;
+    });
+    document.querySelector('#box button').setAttribute('aria-label', lang === 'de' ? 'Schließen' : 'Close');
+  };
+  let stored = null;
+  try { stored = localStorage.getItem('lang'); } catch { /* storage blocked */ }
+  const preferred = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+  setLanguage(stored === 'de' || stored === 'en' ? stored : preferred.toLowerCase().startsWith('de') ? 'de' : 'en');
+  $$('[data-set]').forEach(b => b.addEventListener('click', () => {
+    setLanguage(b.dataset.set);
+    try { localStorage.setItem('lang', b.dataset.set); } catch { /* storage blocked */ }
+  }));
+
+  const tabs = $$('[role=tab]');
+  const select = tab => tabs.forEach(t => {
+    const on = t === tab;
+    t.setAttribute('aria-selected', on);
+    t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+  });
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', e => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+
+  const box = document.getElementById('box');
+  const large = box.querySelector('img');
+  $$('.shot').forEach(s => s.addEventListener('click', () => {
+    const img = s.querySelector('img');
+    large.src = img.src;
+    large.alt = img.alt;
+    box.showModal();
+  }));
+  box.addEventListener('click', () => box.close());
+
+  // The sample graph: 53 weeks, busier towards the end, the same on every visit.
+  const grid = document.querySelector('.cells');
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let day = 0; day < 371; day++) {
+    const cell = document.createElement('i');
+    const chance = .3 + .45 * day / 371 - (day % 7 === 0 || day % 7 === 6 ? .25 : 0);
+    cell.dataset.level = random() < chance ? 1 + Math.floor(random() * 4) : 0;
+    grid.append(cell);
+  }
+
+  let scene;
+  const load = () => scene ??= import('./demo.js').catch(error => { scene = undefined; throw error; });
+  const graph = document.getElementById('graph');
+  const wake = async cell => {
+    if (graph.classList.contains('busy')) return;
+    graph.classList.add('busy');
+    try {
+      const { start } = await load();
+      graph.classList.remove('busy');
+      const cells = $$('.cells i').filter(c => c.getClientRects().length);
+      await start(cells, cell, document.documentElement.lang === 'de' ? 'Show beenden' : 'End the show');
+    } catch { /* offline: the page simply stays as it is */ }
+    graph.classList.remove('busy');
+  };
+  grid.addEventListener('click', e => {
+    // Also accept clicks into the gap between two squares.
+    const near = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [3, 3], [-3, -3]]
+      .map(([x, y]) => document.elementFromPoint(e.clientX + x, e.clientY + y))
+      .find(element => element?.matches('.cells i'));
+    if (near) wake(near);
+  });
+  document.getElementById('wake').addEventListener('click', () => {
+    const cells = $$('.cells i').filter(c => c.getClientRects().length);
+    wake(cells[Math.floor(cells.length * .6)]);
+  });
+  // Fetched ahead of time, so the first click starts at once and may play sound.
+  addEventListener('load', () => setTimeout(() => load().catch(() => { }), 300));
+})();
+</script>
+</body>
+</html>

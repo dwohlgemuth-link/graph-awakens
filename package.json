@@ -5,7 +5,8 @@
   "description": "A local-only WebGL creature animation for GitHub contribution graphs.",
   "scripts": {
     "build": "node build.mjs",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "site": "node scripts/build-site.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

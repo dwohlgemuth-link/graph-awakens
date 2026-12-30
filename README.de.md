@@ -12,8 +12,10 @@
 
 **The Graph Awakens** ist eine Browser-Erweiterung für das echte github.com. Klick ein Kästchen in einem Contribution-Graph an: Die Kästchen fallen heraus, die Seite bekommt Risse und zersplittert, und aus den Teilen baut sich ein Monster. Dann brüllt es dir deine Contributions entgegen.
 
+**[Live auf der Website ausprobieren](https://dwohlgemuth-link.github.io/graph-awakens/)** · **[Neuestes Release herunterladen](https://github.com/dwohlgemuth-link/graph-awakens/releases/latest)**
+
 <p align="center"><img src="docs/demo.webp" alt="Animierte Demo: Die Seite zersplittert, das Monster entsteht, brüllt und schlägt auf den Boden" width="800"></p>
-<p align="center"><sub>Aufgenommen auf der mitgelieferten Demoseite. Mach beim Ausprobieren den Ton an.</sub></p>
+<p align="center"><sub>Mach beim Ausprobieren den Ton an.</sub></p>
 
 ## Highlights
 
@@ -95,6 +97,7 @@ Das Content-Skript liest Datum, Stufe und Farbe der sichtbaren Kästchen. Der Se
 | `src/scene/` | Physik, Risse, Monster, Kamera, Effekte |
 | `src/audio.ts` | Live erzeugter Soundtrack |
 | `src/_locales/` | Englische und deutsche Texte |
+| `site/` | Website mit Live-Demo |
 
 ## Datenschutz
 
@@ -110,7 +113,7 @@ npm run build
 
 Die fertige Erweiterung landet in `dist/`, ohne Code von einem CDN zu laden.
 
-**Releases** entstehen von selbst: Auf `main` pushen genügt. Hat sich die Erweiterung geändert, wird die nächste Version bestimmt, gebaut und veröffentlicht. Commits, die mit `feat:` beginnen, erhöhen die mittlere Zahl, alle anderen die letzte.
+**Releases** entstehen von selbst: Auf `main` pushen genügt. Hat sich die Erweiterung geändert, wird die nächste Version bestimmt, gebaut und veröffentlicht. Commits, die mit `feat:` beginnen, erhöhen die mittlere Zahl, alle anderen die letzte. Die Website wird bei jedem Push mit aktualisiert.
 
 ## Lizenz
 

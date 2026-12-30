@@ -12,8 +12,10 @@
 
 **The Graph Awakens** is a browser extension for the real github.com. Click one square on a contribution graph: the squares fall out, the page cracks and shatters, and a monster builds itself from the pieces. Then it roars your contributions back at you.
 
+**[Try it live on the website](https://dwohlgemuth-link.github.io/graph-awakens/)** · **[Download the latest release](https://github.com/dwohlgemuth-link/graph-awakens/releases/latest)**
+
 <p align="center"><img src="docs/demo.webp" alt="Animated demo: the page shatters, the monster assembles, roars and smashes the ground" width="800"></p>
-<p align="center"><sub>Rendered on the included demo page. Turn the sound on when you run it yourself.</sub></p>
+<p align="center"><sub>Turn the sound on when you run it yourself.</sub></p>
 
 ## Highlights
 
@@ -95,6 +97,7 @@ The content script reads date, level and color of the visible squares. The servi
 | `src/scene/` | Physics, cracks, monster, camera, effects |
 | `src/audio.ts` | Synthesized soundtrack |
 | `src/_locales/` | English and German texts |
+| `site/` | Website with the live demo |
 
 ## Privacy
 
@@ -110,7 +113,7 @@ npm run build
 
 The finished extension is written to `dist/`, with no code loaded from a CDN.
 
-**Releases** publish themselves: push to `main`, and if the extension changed, the next version is chosen, built and released. Commits starting with `feat:` raise the middle number, all others the last one.
+**Releases** publish themselves: push to `main`, and if the extension changed, the next version is chosen, built and released. Commits starting with `feat:` raise the middle number, all others the last one. The website is updated with every push.
 
 ## License
 
