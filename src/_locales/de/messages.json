@@ -27,12 +27,18 @@
     "message": "The Graph Awakens: neue Version"
   },
   "updateHelp": {
-    "message": "ZIP über deinen bisherigen Ordner entpacken, dann auf der Erweiterungsseite bei der Erweiterung auf den Neu-laden-Pfeil klicken."
+    "message": "Windows: im Ordner der Erweiterung doppelt auf update.cmd klicken. Sonst: ZIP herunterladen und über den Ordner entpacken. Danach irgendeine Seite neu laden, und die neue Version ist aktiv."
   },
   "updateDownload": {
     "message": "Herunterladen"
   },
   "updateLater": {
     "message": "Später"
+  },
+  "filesTitle": {
+    "message": "The Graph Awakens findet seine Dateien nicht"
+  },
+  "filesHelp": {
+    "message": "Der Ordner der Erweiterung wurde verschoben, umbenannt oder gelöscht. Leg ihn zurück, oder lade das ZIP herunter, entpacke es an einen festen Ort und lade diesen Ordner auf der Erweiterungsseite."
   }
 }

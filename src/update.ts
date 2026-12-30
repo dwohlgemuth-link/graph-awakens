@@ -1,7 +1,11 @@
 import { text } from "./i18n.js";
 
 const REPOSITORY = "dwohlgemuth-link/graph-awakens";
+const DOWNLOAD = `https://github.com/${REPOSITORY}/releases/latest/download/graph-awakens.zip`;
+const CHECK_EVERY = 10 * 60 * 1000;
 export const NOTICE_ID = "graph-awakens-update";
+
+const running = (): string => chrome.runtime.getManifest().version;
 
 const isNewer = (candidate: string, current: string): boolean => {
   const a = candidate.split(".").map(Number);
@@ -12,17 +16,72 @@ const isNewer = (candidate: string, current: string): boolean => {
   return false;
 };
 
-/** The newest version on GitHub if it is newer than this one, otherwise null. */
+/** The version of the files in the extension's folder, or null if the folder is gone. */
+async function versionOnDisk(): Promise<string | null> {
+  try {
+    const response = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" });
+    const version = String(((await response.json()) as { version?: unknown }).version);
+    return /^\d+\.\d+\.\d+$/.test(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The newest version on GitHub, or null if it can't be found out right now. */
+async function newestVersion(): Promise<string | null> {
+  try {
+    const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`, {
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) return null;
+    const tag = String(((await response.json()) as { tag_name?: unknown }).tag_name);
+    return /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1] ?? null;
+  } catch {
+    // Offline or rate-limited: the show matters more than the update.
+    return null;
+  }
+}
+
+/** Marks the icon on every tab while an update is waiting. */
+function markIcon(version: string | null): void {
+  void chrome.action.setBadgeBackgroundColor({ color: "#1f6feb" });
+  void chrome.action.setBadgeText({ text: version ? "NEW" : "" });
+  void chrome.action.setTitle({ title: version ? `${text("updateTitle")} ${version}` : text("actionTitle") });
+}
+
+/** Asks GitHub and returns the version to update to, if there is one. */
 async function findUpdate(): Promise<string | null> {
-  const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`, {
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(6000),
-  });
-  if (!response.ok) return null;
-  const tag = String(((await response.json()) as { tag_name?: unknown }).tag_name);
-  const version = /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1];
-  return version && isNewer(version, chrome.runtime.getManifest().version) ? version : null;
+  await chrome.storage.session.set({ checkedAt: Date.now() });
+  const newest = await newestVersion();
+  if (!newest) return null;
+  const update = isNewer(newest, (await versionOnDisk()) ?? running()) ? newest : null;
+  markIcon(update);
+  return update;
+}
+
+/** New files in the folder take over by themselves, unless a tab is waiting for its click. */
+async function useNewFiles(): Promise<boolean> {
+  const version = await versionOnDisk();
+  if (!version || version === running()) return false;
+  const { reloadedFor } = await chrome.storage.local.get("reloadedFor");
+  if (reloadedFor === version) return false;
+  for (const tab of await chrome.tabs.query({})) {
+    if (tab.id !== undefined && (await chrome.action.getBadgeText({ tabId: tab.id })) === "ON") return false;
+  }
+  await chrome.storage.local.set({ reloadedFor: version });
+  chrome.runtime.reload();
+  return true;
+}
+
+/** Runs whenever a page has loaded. Without the "tabs" permission it never learns which page. */
+export async function checkOnPageLoad(): Promise<void> {
+  if (await useNewFiles()) return;
+  const { checkedAt } = await chrome.storage.session.get("checkedAt");
+  if (typeof checkedAt === "number" && Date.now() - checkedAt < CHECK_EVERY) return;
+  await findUpdate();
 }
 
 /** Runs inside the page, so it must not use anything from outside. */
@@ -57,24 +116,25 @@ function showNotice(id: string, title: string, help: string, download: string, d
   document.documentElement.append(host);
 }
 
-/** Asks GitHub once per click on the icon. Without a connection simply nothing happens. */
-export async function offerUpdate(tabId: number): Promise<void> {
+async function notify(tabId: number, title: string, help: string): Promise<void> {
   try {
-    const version = await findUpdate();
-    if (!version) return;
     await chrome.scripting.executeScript({
       target: { tabId },
       func: showNotice,
-      args: [
-        NOTICE_ID,
-        `${text("updateTitle")} ${version}`,
-        text("updateHelp"),
-        text("updateDownload"),
-        text("updateLater"),
-        `https://github.com/${REPOSITORY}/releases/download/v${version}/graph-awakens.zip`,
-      ],
+      args: [NOTICE_ID, title, help, text("updateDownload"), text("updateLater"), DOWNLOAD],
     });
   } catch {
-    // Offline or rate-limited: the show matters more than the update.
+    // The page can't show a notice; the icon still does.
   }
+}
+
+/** Every click on the icon asks GitHub again. */
+export async function offerUpdate(tabId: number): Promise<void> {
+  const version = await findUpdate();
+  if (version) await notify(tabId, `${text("updateTitle")} ${version}`, text("updateHelp"));
+}
+
+/** Explains a start that failed because the extension's folder was moved, renamed or deleted. */
+export async function explainMissingFiles(tabId: number): Promise<void> {
+  if ((await versionOnDisk()) === null) await notify(tabId, text("filesTitle"), text("filesHelp"));
 }

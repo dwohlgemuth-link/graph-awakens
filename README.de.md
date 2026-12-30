@@ -24,16 +24,18 @@
 - 👀 **Es beobachtet dich.** Der Kopf folgt deiner Maus.
 - 🔊 **Sound ohne Sounddateien.** Jeder Riss, jeder Blitz und jedes Brüllen entsteht live in deinem Browser.
 - 🌱 **Klappt mit jedem Graph.** Auch ein fast leerer weckt etwas auf.
-- 🔒 **Privat.** Kein Tracking, keine Speicherung, und nur eine einzige Anfrage: Gibt es eine neue Version?
+- 🔒 **Privat.** Kein Tracking, und nur eine einzige Frage an GitHub: Gibt es eine neue Version?
 
 ## Installieren
 
 1. [**graph-awakens.zip**](https://github.com/dwohlgemuth-link/graph-awakens/releases/latest/download/graph-awakens.zip) aus dem neuesten Release herunterladen und entpacken.
 2. `chrome://extensions` oder `edge://extensions` öffnen und den **Entwicklermodus** einschalten.
-3. **Entpackte Erweiterung laden** wählen und den entpackten Ordner `graph-awakens` auswählen.
+3. **Entpackte Erweiterung laden** wählen und den entpackten Ordner `graph-awakens` auswählen. Der Ordner muss dort und der Entwicklermodus an bleiben, denn der Browser lädt die Erweiterung von dort.
 4. Die Erweiterung über das Puzzle-Symbol anpinnen.
 
-**Updates:** Gibt es eine neue Version, erscheint nach dem Klick auf das Symbol ein kleiner Hinweis mit Download-Knopf. ZIP über den bisherigen Ordner entpacken und auf der Erweiterungsseite auf den Neu-laden-Pfeil klicken.
+**Updates:** Gibt es eine neue Version, steht am Symbol **NEW**. Unter Windows im Ordner der Erweiterung doppelt auf `update.cmd` klicken, sonst das ZIP herunterladen und über den Ordner entpacken. Beim nächsten Öffnen oder Neuladen einer Seite ist sie aktiv.
+
+**Am Symbol steht ERR?** Der Ordner wurde verschoben, umbenannt oder gelöscht. Leg ihn an einen festen Ort und lade ihn neu.
 
 ## Aufwecken
 
@@ -103,7 +105,7 @@ Das Content-Skript liest Datum, Stufe und Farbe der sichtbaren Kästchen. Der Se
 
 ## Datenschutz
 
-Die Erweiterung verlangt nur `activeTab` und `scripting`. Beim Klick auf ihr Symbol fragt sie einmal bei `api.github.com`, ob es eine neuere Version gibt; über dich oder die Seite wird dabei nichts gesendet, GitHub sieht aber wie bei jedem Besuch deine IP-Adresse. Sie speichert nichts, verfolgt nichts und rührt dein GitHub-Konto nicht an. Das aufgenommene Bild bleibt im Arbeitsspeicher und wird am Ende der Show verworfen.
+Die Erweiterung verlangt nur `activeTab`, `scripting` und `storage`. Beim Laden einer Seite (höchstens alle 10 Minuten) und beim Klick auf ihr Symbol fragt sie bei `api.github.com`, ob es eine neuere Version gibt; welche Seite du öffnest, erfährt sie nicht, und über dich oder die Seite wird nichts gesendet, GitHub sieht aber wie bei jedem Besuch deine IP-Adresse. Sie speichert nur, wann sie zuletzt nachgesehen und auf welche Version sie zuletzt gewechselt hat, verfolgt nichts und rührt dein GitHub-Konto nicht an. Das aufgenommene Bild bleibt im Arbeitsspeicher und wird am Ende der Show verworfen.
 
 ## Selbst bauen
 
