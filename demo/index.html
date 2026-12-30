@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>The Graph Awakens — neutral demo profile</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+        background: #0d1117;
+        color: #e6edf3;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 48px 36px;
+      }
+
+      header {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        border-bottom: 1px solid #30363d;
+        padding-bottom: 24px;
+      }
+
+      h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.035em; }
+      p { color: #9da7b3; line-height: 1.55; }
+      .profile-label { margin: 0; font-size: 14px; }
+      .card {
+        margin-top: 30px;
+        padding: 28px;
+        border: 1px solid #30363d;
+        border-radius: 12px;
+        background: #161b22;
+      }
+
+      .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      button {
+        border: 1px solid #3d444d;
+        border-radius: 7px;
+        padding: 8px 12px;
+        background: #21262d;
+        color: #e6edf3;
+        font: inherit;
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] { border-color: #3fb950; color: #7ee787; }
+      button:focus-visible { outline: 2px solid #58a6ff; outline-offset: 2px; }
+      .graph-header { display: flex; justify-content: space-between; gap: 20px; align-items: center; }
+      .graph-header p { margin: 4px 0 0; font-size: 14px; }
+      .graph-scroller { overflow-x: auto; margin: 28px 0 14px; padding-bottom: 4px; }
+      table { border-collapse: separate; border-spacing: 4px; }
+      td.ContributionCalendar-day {
+        width: 12px;
+        min-width: 12px;
+        height: 12px;
+        padding: 0;
+        border-radius: 2px;
+        background-color: var(--level-0);
+      }
+      td[data-level="1"] { background-color: var(--level-1); }
+      td[data-level="2"] { background-color: var(--level-2); }
+      td[data-level="3"] { background-color: var(--level-3); }
+      td[data-level="4"] { background-color: var(--level-4); }
+      .legend { display: flex; justify-content: flex-end; align-items: center; gap: 5px; font-size: 12px; color: #9da7b3; }
+      .legend i { width: 12px; height: 12px; border-radius: 2px; }
+      .note { margin: 22px 0 0; font-size: 13px; }
+
+      @media (max-width: 680px) {
+        body { padding: 28px 18px; }
+        header, .graph-header { align-items: flex-start; flex-direction: column; }
+        .card { padding: 20px 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Sample Profile</h1>
+        <p class="profile-label">A neutral, local-only contribution graph demo</p>
+      </div>
+      <div class="toolbar" aria-label="Graph density">
+        <button type="button" data-density="full" aria-pressed="false">Full</button>
+        <button type="button" data-density="normal" aria-pressed="true">Normal</button>
+        <button type="button" data-density="sparse" aria-pressed="false">Almost empty</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="graph-title">
+        <div class="graph-header">
+          <div>
+            <strong id="graph-title">1,247 contributions in the last year</strong>
+            <p>Click a square after activating the extension to begin.</p>
+          </div>
+          <span class="profile-label">53 weeks · 7 days</span>
+        </div>
+        <div class="graph-scroller">
+          <table aria-label="53 week contribution activity">
+            <tbody id="contribution-grid"></tbody>
+          </table>
+        </div>
+        <div class="legend" aria-label="Contribution levels">
+          Less <i style="background:var(--level-0)"></i>
+          <i style="background:var(--level-1)"></i>
+          <i style="background:var(--level-2)"></i>
+          <i style="background:var(--level-3)"></i>
+          <i style="background:var(--level-4)"></i> More
+        </div>
+        <p class="note">This page is a static test fixture. It has no login, account data, or connection to GitHub.</p>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const colors = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"];
+        colors.forEach((color, level) =>
+          document.documentElement.style.setProperty(`--level-${level}`, color),
+        );
+        const grid = document.querySelector("#contribution-grid");
+        const buttons = Array.from(document.querySelectorAll("[data-density]"));
+        const modes = {
+          full: (seed) => (seed % 11 === 0 ? 0 : 1 + ((seed * 7) % 4)),
+          normal: (seed) => (seed % 5 === 0 ? 0 : 1 + ((seed * 13) % 4)),
+          sparse: (seed) => (seed % 9 === 0 ? 1 + (seed % 4) : 0),
+        };
+        const firstDate = new Date();
+        firstDate.setUTCHours(0, 0, 0, 0);
+        firstDate.setUTCDate(firstDate.getUTCDate() - 370);
+
+        function render(mode) {
+          grid.replaceChildren();
+          for (let day = 0; day < 7; day += 1) {
+            const row = document.createElement("tr");
+            for (let week = 0; week < 53; week += 1) {
+              const cell = document.createElement("td");
+              const index = week * 7 + day;
+              const date = new Date(firstDate);
+              date.setUTCDate(firstDate.getUTCDate() + index);
+              const seed = week * 41 + day * 17 + 3;
+              const level = modes[mode](seed);
+              cell.className = "ContributionCalendar-day";
+              cell.dataset.date = date.toISOString().slice(0, 10);
+              cell.dataset.level = String(level);
+              cell.setAttribute("aria-label", `${cell.dataset.date}: level ${level}`);
+              row.append(cell);
+            }
+            grid.append(row);
+          }
+          buttons.forEach((button) =>
+            button.setAttribute("aria-pressed", String(button.dataset.density === mode)),
+          );
+        }
+
+        buttons.forEach((button) =>
+          button.addEventListener("click", () => render(button.dataset.density)),
+        );
+        render("normal");
+      })();
+    </script>
+  </body>
+</html>

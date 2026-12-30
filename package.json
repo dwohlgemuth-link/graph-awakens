@@ -1,0 +1,19 @@
+{
+  "name": "the-graph-awakens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A local-only WebGL creature animation for GitHub contribution graphs.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
