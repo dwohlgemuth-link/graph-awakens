@@ -1,0 +1,26 @@
+{
+  "name": {
+    "message": "The Graph Awakens"
+  },
+  "description": {
+    "message": "Klick ein Kästchen in deinem GitHub-Graph: Die Seite zersplittert, und aus den Scherben erhebt sich ein Voxel-Monster."
+  },
+  "actionTitle": {
+    "message": "Diesen Contribution-Graph erwecken"
+  },
+  "errorNoGraph": {
+    "message": "The Graph Awakens hat auf dieser Seite keinen Contribution-Graph gefunden."
+  },
+  "errorStart": {
+    "message": "The Graph Awakens konnte nicht starten:"
+  },
+  "errorCapture": {
+    "message": "Die sichtbare Seite konnte nicht aufgenommen werden."
+  },
+  "errorWebgl": {
+    "message": "Die WebGL-Szene konnte nicht gestartet werden."
+  },
+  "errorDecode": {
+    "message": "The Graph Awakens konnte das Bild der Seite nicht lesen."
+  }
+}

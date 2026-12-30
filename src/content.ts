@@ -1,4 +1,5 @@
 import { createAwakeningAudio } from "./audio.js";
+import { text } from "./i18n.js";
 import { awaken, type ContributionTile } from "./scene.js";
 
 declare global {
@@ -42,7 +43,7 @@ if (location.hostname === "github.com" && !window.__graphAwakensArmed && !window
 
   if (cells.length === 0) {
     reportState("missing");
-    window.alert("The Graph Awakens couldn't find a contribution graph on this page.");
+    window.alert(text("errorNoGraph"));
   } else {
     window.__graphAwakensArmed = true;
     reportState("armed");
@@ -83,7 +84,7 @@ if (location.hostname === "github.com" && !window.__graphAwakensArmed && !window
           type: "graph-awakens:capture",
         })) as { dataUrl?: string; error?: string } | undefined;
         if (!response?.dataUrl) {
-          throw new Error(response?.error ?? "The visible page could not be captured.");
+          throw new Error(response?.error ?? text("errorCapture"));
         }
         window.__graphAwakensActive = true;
         awaken(response.dataUrl, tiles, selectedIndex, audio, () => {
@@ -92,8 +93,8 @@ if (location.hostname === "github.com" && !window.__graphAwakensArmed && !window
       } catch (error) {
         audio?.stop();
         window.alert(
-          `The Graph Awakens couldn't start: ${
-            error instanceof Error ? error.message : "The visible page could not be captured."
+          `${text("errorStart")} ${
+            error instanceof Error ? error.message : text("errorCapture")
           }`,
         );
       }

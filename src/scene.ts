@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { text } from "./i18n.js";
 import { createCamera } from "./scene/camera.js";
 import { createFractureLayer } from "./scene/fracture.js";
 import { smoothstep } from "./scene/math.js";
@@ -283,8 +284,8 @@ export function awaken(
     } catch (error) {
       shutdown();
       window.alert(
-        `The Graph Awakens couldn't start: ${
-          error instanceof Error ? error.message : "The WebGL scene could not be initialized."
+        `${text("errorStart")} ${
+          error instanceof Error ? error.message : text("errorWebgl")
         }`,
       );
     }
@@ -292,7 +293,7 @@ export function awaken(
   image.onerror = () => {
     if (disposed) return;
     shutdown();
-    window.alert("The Graph Awakens couldn't decode the captured page image.");
+    window.alert(text("errorDecode"));
   };
   image.src = dataUrl;
 }

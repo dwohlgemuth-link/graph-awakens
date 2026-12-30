@@ -28,4 +28,6 @@ await Promise.all([
 const contentBundle = await readFile("dist/content.js", "utf8");
 const normalizedBundle = contentBundle.replace(/[ \t]+$/gm, "").replace(/^ +\t/gm, "\t");
 await writeFile("dist/content.js", normalizedBundle);
-await cp("src/manifest.json", "dist/manifest.json");
+for (const asset of ["manifest.json", "icons", "_locales"]) {
+  await cp(`src/${asset}`, `dist/${asset}`, { recursive: true });
+}

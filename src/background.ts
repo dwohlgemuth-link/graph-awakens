@@ -1,3 +1,5 @@
+import { text } from "./i18n.js";
+
 function setBadge(tabId: number, text: string, color: string): void {
   void chrome.action.setBadgeBackgroundColor({ tabId, color });
   void chrome.action.setBadgeText({ tabId, text });
@@ -41,7 +43,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const senderUrl = sender.tab?.url;
   const windowId = sender.tab?.windowId;
   if (!senderUrl || windowId === undefined) {
-    sendResponse({ error: "The active GitHub tab could not be identified." });
+    sendResponse({ error: text("errorCapture") });
     return;
   }
 
@@ -51,14 +53,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
   } catch {
-    sendResponse({ error: "The active GitHub tab could not be identified." });
+    sendResponse({ error: text("errorCapture") });
     return;
   }
 
   chrome.tabs.captureVisibleTab(windowId, { format: "png" }, (dataUrl) => {
     const error = chrome.runtime.lastError;
     if (error || !dataUrl) {
-      sendResponse({ error: error?.message ?? "The visible tab could not be captured." });
+      sendResponse({ error: error?.message ?? text("errorCapture") });
       return;
     }
     sendResponse({ dataUrl });

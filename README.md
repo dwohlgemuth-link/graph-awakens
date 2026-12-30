@@ -1,42 +1,106 @@
-# The Graph Awakens
+<p align="center"><b>English</b> · <a href="README.de.md">Deutsch</a></p>
 
-An Edge/Chrome extension that turns a GitHub contribution graph into a brief, local WebGL voxel-monster sequence.
+<p align="center"><img src="docs/banner-en.png" alt="The Graph Awakens: click one square on your GitHub graph. It clicks back." width="100%"></p>
 
-![The page shatters](docs/shatter.jpg)
-![The monster roars](docs/roar.jpg)
-![The fists hit the ground](docs/slam.jpg)
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.0.0-39d353?style=flat-square&labelColor=0d1117" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/Manifest-V3-39d353?style=flat-square&labelColor=0d1117" alt="Manifest V3">
+  <img src="https://img.shields.io/badge/Chrome%20%7C%20Edge-120%2B-39d353?style=flat-square&labelColor=0d1117" alt="Chrome and Edge 120 or newer">
+  <img src="https://img.shields.io/badge/data%20collected-none-39d353?style=flat-square&labelColor=0d1117" alt="No data collected">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-39d353?style=flat-square&labelColor=0d1117" alt="MIT license"></a>
+</p>
 
-*Frames rendered on the included demo page.*
+**The Graph Awakens** is a browser extension for the real github.com. Click one square on a contribution graph: the squares fall out, the page cracks and shatters, and a monster builds itself from the pieces. Then it roars your contributions back at you.
 
-## Try it
+<p align="center"><img src="docs/demo.webp" alt="Animated demo: the page shatters, the monster assembles, roars and smashes the ground" width="800"></p>
+<p align="center"><sub>Rendered on the included demo page. Turn the sound on when you run it yourself.</sub></p>
 
-1. Download or clone this repository and use the included `dist/` folder.
-2. In Edge, open `edge://extensions`; in Chrome, open `chrome://extensions`.
-3. Turn on **Developer mode**.
-4. Choose **Load unpacked** and select this repository's `dist/` folder.
-5. Open a GitHub profile (reload it if it was already open) and scroll to the contribution graph.
-6. Click the extension icon. A green **ON** badge appears.
-7. Click a contribution square and turn your sound on.
+## Highlights
+
+- 🟩 **Your page, your graph.** The shards show the page you were looking at, and the roar spits out squares in your graph's own colors.
+- 👹 **A monster made of cubes.** Up to 14,000 voxels with a hinged jaw, a beating glow and eyes that blink.
+- 👀 **It watches you.** The head follows your mouse.
+- 🔊 **Sound without sound files.** Every crack, zap and roar is synthesized live in your browser.
+- 🌱 **Works with any graph.** Even a nearly empty one wakes something up.
+- 🔒 **Private.** No tracking, no storage, no requests of its own.
+
+## Install
+
+1. Download this repository (**Code → Download ZIP**) and unpack it.
+2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
+3. Choose **Load unpacked** and select the `dist` folder.
+4. Pin the extension through the puzzle icon.
+
+## Wake it up
+
+1. Open a GitHub profile and scroll to the contribution graph. Reload the page if it was open before you installed the extension.
+2. Click the extension icon. A green **ON** appears.
+3. Click any square. Sound on.
 
 | Input | What happens |
 | --- | --- |
-| Move the mouse | The monster looks at your pointer |
-| Click (after the intro) | It roars, then smashes the ground, in turns |
-| **Esc** | Stops and restores the page |
+| Move the mouse | The monster looks at you |
+| Click, after the intro | It roars, then smashes the ground, in turns |
+| <kbd>Esc</kbd> | Ends the show and restores the page |
 
-The badge shows **NO** outside `github.com`, **?** if no graph was found and **ERR** if the browser blocked the start. The sequence contains short light flashes and camera shake.
+| Badge | Meaning |
+| --- | --- |
+| **ON** | Ready, click a square |
+| **NO** | This is not github.com |
+| **?** | No contribution graph on this page |
+| **ERR** | The browser blocked the start |
+
+> [!WARNING]
+> The show contains short light flashes and strong camera shake.
+
+## The show
+
+| Time | Scene |
+| --- | --- |
+| 0 s | One square starts to tremble |
+| 2.5 s | It falls, cracks spread, the other squares follow |
+| 5.5 s | The page shatters |
+| 7 s | Cubes rise, lightning strikes, the camera circles the growing monster |
+| 10 s | The eyes light up |
+| 11 s | The roar |
+| 14 s | Both fists hit the ground and your screen cracks |
+
+<table>
+  <tr>
+    <td><img src="docs/shatter.jpg" alt="The page shatters"></td>
+    <td><img src="docs/roar.jpg" alt="The monster roars"></td>
+    <td><img src="docs/slam.jpg" alt="The fists hit the ground"></td>
+  </tr>
+</table>
 
 ## How it works
 
-The extension reads visible contribution-cell dates, levels, and computed colors from the current `github.com` page. After a cell is clicked, the service worker captures the visible tab and the content script uses a locally bundled Three.js scene to animate the captured page and instanced voxels. The animation uses synthesized Web Audio; it does not fetch sound files.
+```mermaid
+flowchart LR
+  A[Click a square] --> B[Read the visible squares]
+  A --> C[Capture the visible tab]
+  B --> D[Three.js scene on top of the page]
+  C --> D
+  D --> E[Physics, shards, voxels]
+  D --> F[Web Audio soundtrack]
+```
+
+The content script reads date, level and color of the visible squares. The service worker captures the visible tab, which becomes the texture of the shards. Everything is drawn on a canvas above the page, so GitHub itself is never changed.
+
+| Path | Purpose |
+| --- | --- |
+| `src/content.ts` | Finds the graph, waits for the click |
+| `src/background.ts` | Icon, badge and tab capture |
+| `src/scene.ts` | Timeline and rendering |
+| `src/scene/` | Physics, cracks, monster, camera, effects |
+| `src/audio.ts` | Synthesized soundtrack |
+| `src/_locales/` | English and German texts |
 
 ## Privacy
 
-The extension requests only `activeTab` and `scripting`. It does not make network requests, track activity, store data, or modify a GitHub account. The captured tab image and graph values stay in page memory for the animation and are discarded when it ends. The browser continues to make its normal requests to the site you visit.
+The extension asks only for `activeTab` and `scripting`. It makes no network requests of its own, stores nothing, tracks nothing and does not touch your GitHub account. The captured image stays in memory and is discarded when the show ends.
 
 ## Build
-
-Requires Node.js and npm.
 
 ```sh
 npm ci
@@ -44,12 +108,10 @@ npm run check
 npm run build
 ```
 
-The build is self-contained in `dist/`; it does not load JavaScript from a CDN.
+The finished extension is written to `dist/`, with no code loaded from a CDN.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
-
-Started with GitHub Copilot Fusion in the GitHub Copilot app.
+[MIT](LICENSE). Started with GitHub Copilot Fusion in the GitHub Copilot app.
 
 Unofficial fan project, not affiliated with GitHub.
