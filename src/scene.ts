@@ -90,8 +90,12 @@ export function awaken(
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x030609);
-      scene.fog = new THREE.Fog(0x030609, viewport.height * 2.15, viewport.width * 2.4);
       const cameraRig = createCamera(viewport.width, viewport.height);
+      scene.fog = new THREE.Fog(
+        0x030609,
+        viewport.height * 2.15 + cameraRig.backOff,
+        Math.max(viewport.width * 2.4, viewport.height * 3.4) + cameraRig.backOff,
+      );
       const camera = cameraRig.camera;
       cameraRig.update(0, 0, 0);
 
