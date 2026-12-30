@@ -25,7 +25,10 @@ let changes = [];
 if (latest) {
   const current = parse(latest);
   const range = `${latest}..HEAD`;
-  changes = git("log", "--format=%s", range, "--", ...SHIPPED).split("\n").filter(Boolean);
+  // Compare the files themselves, so a rewritten history releases nothing by accident.
+  if (git("diff", "--name-only", latest, "HEAD", "--", ...SHIPPED)) {
+    changes = git("log", "--format=%s", range, "--", ...SHIPPED).split("\n").filter(Boolean);
+  }
   if (compare(wanted, current) > 0) {
     // A higher number in package.json always wins.
     version = wanted;
