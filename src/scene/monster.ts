@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { clamp, seeded, smoothstep } from "./math.js";
-import { BLOOM_LAYER } from "./bloom.js";
 import {
   createSurfaceVoxels,
   PART_PIVOTS,
@@ -124,10 +123,6 @@ function createTooth(color: number, length: number): THREE.Mesh {
   return tooth;
 }
 
-function markBloom(object: THREE.Object3D): void {
-  object.layers.enable(BLOOM_LAYER);
-}
-
 export function createMonster(
   tiles: ContributionTile[],
   viewport: Viewport,
@@ -185,7 +180,6 @@ export function createMonster(
     armor.visible = armorVoxels.length > 0;
     cracks.visible = crackVoxels.length > 0;
     cracks.frustumCulled = false;
-    markBloom(cracks);
     armorVoxels.forEach((voxel, index) => {
       const shade = 0.72 + seeded(voxel.seed + 9) * 0.3;
       armor.setColorAt(index, new THREE.Color("#5d666b").multiplyScalar(shade));

@@ -1,0 +1,62 @@
+name: Build and release
+
+# Every push is checked and built. A new version number in package.json
+# on main additionally publishes a release with the ready-to-use extension.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Make sure dist/ was committed up to date
+        run: git diff --exit-code --stat -- dist
+      - name: Read version
+        id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish release if this version is new
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG is already released, nothing to do."
+            exit 0
+          fi
+          cp -r dist graph-awakens
+          zip -qr graph-awakens.zip graph-awakens
+          gh release create "$TAG" graph-awakens.zip \
+            --target "$GITHUB_SHA" \
+            --title "The Graph Awakens $TAG" \
+            --notes-file .github/release-notes.md \
+            --generate-notes \
+            --latest

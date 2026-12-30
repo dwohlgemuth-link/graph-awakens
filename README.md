@@ -3,7 +3,7 @@
 <p align="center"><img src="docs/banner-en.png" alt="The Graph Awakens: click one square on your GitHub graph. It clicks back." width="100%"></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-39d353?style=flat-square&labelColor=0d1117" alt="Version 1.0.0">
+  <a href="https://github.com/dwohlgemuth-link/graph-awakens/releases/latest"><img src="https://img.shields.io/github/v/release/dwohlgemuth-link/graph-awakens?style=flat-square&labelColor=0d1117&color=39d353&label=version" alt="Latest version"></a>
   <img src="https://img.shields.io/badge/Manifest-V3-39d353?style=flat-square&labelColor=0d1117" alt="Manifest V3">
   <img src="https://img.shields.io/badge/Chrome%20%7C%20Edge-120%2B-39d353?style=flat-square&labelColor=0d1117" alt="Chrome and Edge 120 or newer">
   <img src="https://img.shields.io/badge/data%20collected-none-39d353?style=flat-square&labelColor=0d1117" alt="No data collected">
@@ -26,9 +26,9 @@
 
 ## Install
 
-1. Download this repository (**Code → Download ZIP**) and unpack it.
+1. Download [**graph-awakens.zip**](https://github.com/dwohlgemuth-link/graph-awakens/releases/latest/download/graph-awakens.zip) from the latest release and unpack it.
 2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
-3. Choose **Load unpacked** and select the `dist` folder.
+3. Choose **Load unpacked** and select the unpacked `graph-awakens` folder.
 4. Pin the extension through the puzzle icon.
 
 ## Wake it up
@@ -109,6 +109,8 @@ npm run build
 ```
 
 The finished extension is written to `dist/`, with no code loaded from a CDN.
+
+**Releases** publish themselves: raise the version with `npm version <x.y.z> --no-git-tag-version`, run the build, and push to `main`.
 
 ## License
 
