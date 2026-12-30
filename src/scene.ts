@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { createCamera } from "./scene/camera.js";
 import { createFractureLayer } from "./scene/fracture.js";
-import { createMonster } from "./scene/monster.js";
+import { smoothstep } from "./scene/math.js";
+import { createEffects } from "./scene/effects.js";
+import { createMonster, FIRST_SLAM, ROAR_WINDUP, SLAM_WINDUP } from "./scene/monster.js";
 import { createTileLayer } from "./scene/tiles.js";
 import type { ContributionTile, Viewport } from "./scene/types.js";
 import type { AwakeningAudio } from "./audio.js";
@@ -27,7 +29,7 @@ export function awaken(
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText =
-    "position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:2147483647;pointer-events:none;";
+    "position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:2147483647;pointer-events:auto;";
   document.documentElement.append(canvas);
 
   const shutdown = () => {
@@ -60,6 +62,10 @@ export function awaken(
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("resize", onResize, { passive: true });
   window.addEventListener("mousemove", onMouseMove, { passive: true });
+  // The overlay owns all input, so the hidden page cannot scroll or open links.
+  const block = (event: Event) => event.preventDefault();
+  canvas.addEventListener("wheel", block, { passive: false });
+  canvas.addEventListener("contextmenu", block);
 
   const image = new Image();
   image.onload = () => {
@@ -83,7 +89,7 @@ export function awaken(
       scene.fog = new THREE.Fog(0x030609, viewport.height * 2.15, viewport.width * 2.4);
       const cameraRig = createCamera(viewport.width, viewport.height);
       const camera = cameraRig.camera;
-      cameraRig.update(0, 0);
+      cameraRig.update(0, 0, 0);
 
       const texture = new THREE.Texture(image);
       texture.colorSpace = THREE.SRGBColorSpace;
@@ -118,10 +124,10 @@ export function awaken(
         monster.dispose();
       });
 
-      const ambient = new THREE.AmbientLight(0x687a80, 1.7);
-      const frontFill = new THREE.DirectionalLight(0x8397a0, 2.5);
+      const ambient = new THREE.AmbientLight(0x4a5a66, 0.6);
+      const frontFill = new THREE.DirectionalLight(0x9fb4c0, 0.9);
       frontFill.position.set(0, viewport.height * 0.28, viewport.height * 0.82);
-      const rimLight = new THREE.DirectionalLight(0x9bd5ed, 4.6);
+      const rimLight = new THREE.DirectionalLight(0xa8e4ff, 10);
       rimLight.position.set(-viewport.width * 0.28, viewport.height * 0.76, -viewport.height * 0.72);
       scene.add(ambient, frontFill, rimLight);
 
@@ -170,48 +176,102 @@ export function awaken(
         delete inspectWindow.__graphAwakensInspect;
       });
 
+      const effects = createEffects(scene, camera, tiles, viewport);
+      cleanup.push(() => effects.dispose());
+
       let startTime = 0;
       let lastTime = 0;
-      let lastAssemblySound = -1;
+      let currentTime = 0;
+      let busyUntil = FIRST_SLAM + 2.2;
+      let nextIsRoar = true;
+      canvas.addEventListener("pointerdown", (event) => {
+        // Poke the monster: it answers with a roar, then with its fists, in turns.
+        if (event.button !== 0 || currentTime < busyUntil) return;
+        if (nextIsRoar) {
+          monster.roarAt(currentTime + ROAR_WINDUP);
+          audio?.roar(ROAR_WINDUP);
+          busyUntil = currentTime + 3.2;
+        } else {
+          monster.slamAt(currentTime + SLAM_WINDUP);
+          audio?.slam(SLAM_WINDUP);
+          busyUntil = currentTime + 3;
+        }
+        nextIsRoar = !nextIsRoar;
+      });
+
+      const kick = (time: number, at: number, strength: number, length: number) =>
+        time < at ? 0 : strength * Math.exp(-(time - at) / length);
+
       const frame = (now: number) => {
         if (disposed) return;
-        if (startTime === 0) startTime = now;
         const time = Math.max(0, (now - startTime) / 1000);
+        currentTime = time;
         inspectionTime = time;
-        const delta = Math.min(0.05, lastTime === 0 ? 1 / 60 : (now - lastTime) / 1000);
+        const delta = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
         lastTime = now;
-
-        if (time >= 1 && time - delta < 1) audio?.rumble(1.7);
-        if (time >= 2.5 && time - delta < 2.5) audio?.impact();
-        if (time >= 4 && time - delta < 4) audio?.rumble(1.5);
-        if (time >= 5.5 && time - delta < 5.5) audio?.crack();
-        if (time >= 9 && time - delta < 9) audio?.assemble();
-        if (time >= 9.18 && time - lastAssemblySound > 0.14 && time < 10) {
-          audio?.assemble();
-          lastAssemblySound = time;
-        }
-        if (time >= 11 && time - delta < 11) audio?.roar();
 
         fracture.page.visible = time < 5.55;
         fracture.update(time);
-        tileLayer.update(time, delta);
-        monster.group.visible = time >= 7.05;
-        monster.floor.visible = time >= 6.8;
-        const roarShake =
-          time >= 11 && time <= 11.85
-            ? Math.sin(((time - 11) / 0.85) * Math.PI) * 6
-            : 0;
-        monster.update(time, pointer);
-        cameraRig.update(time, roarShake);
+        for (const strength of tileLayer.update(time, delta)) audio?.land(strength);
+        monster.group.visible = time >= 6.9;
+        monster.floor.visible = time >= 5.5;
+        const pose = monster.update(time, delta, pointer);
+        const shake =
+          kick(time, 4, 5, 0.28) +
+          smoothstep(4.5, 5.5, time) * (time < 5.5 ? 3 : 0) +
+          kick(time, 5.5, 26, 0.34) +
+          kick(time, 8, 6, 0.16) +
+          kick(time, 8.55, 7, 0.16) +
+          kick(time, 9.1, 9, 0.18) +
+          kick(time, 9.45, 12, 0.2) +
+          pose.roar * 17 +
+          pose.slam * 44;
+        cameraRig.update(time, pose.lunge, shake);
+        effects.update(time, delta, pose);
 
         renderer!.setRenderTarget(null);
         renderer!.render(scene, camera);
         frameId = requestAnimationFrame(frame);
       };
 
+      // Compile every shader and upload every texture and cube before the clock starts.
+      // Otherwise the first frame of the crack, the shatter and the monster would hitch.
+      const warmUp = () => {
+        const objects = [fracture.fragments, monster.floor, monster.group];
+        const fragmentParts = fracture.fragments.children;
+        monster.update(6.95, 0, pointer);
+        renderer!.initTexture(texture);
+        renderer!.initTexture(fracture.darkTexture);
+        fracture.fragments.visible = true;
+        fragmentParts.forEach((part) => (part.visible = true));
+        const culled: THREE.Object3D[] = [];
+        scene.traverse((object) => {
+          if (object.frustumCulled) {
+            object.frustumCulled = false;
+            culled.push(object);
+          }
+        });
+        for (const showMonster of [false, true]) {
+          monster.floor.visible = true;
+          monster.group.visible = showMonster;
+          effects.warmUp(true);
+          renderer!.render(scene, camera);
+        }
+        effects.warmUp(false);
+        culled.forEach((object) => (object.frustumCulled = true));
+        objects.forEach((object) => (object.visible = false));
+        // Leave the untouched page on screen, so none of this is ever seen.
+        fracture.update(0);
+        tileLayer.update(0, 0);
+        renderer!.setRenderTarget(null);
+        renderer!.render(scene, camera);
+      };
+      warmUp();
+
       frameId = requestAnimationFrame((now) => {
         startTime = now;
         lastTime = now;
+        audio?.start();
         frame(now);
       });
     } catch (error) {

@@ -74,6 +74,8 @@ function makeVoronoiSites(width: number, height: number): THREE.Vector2[] {
   return sites;
 }
 
+const CRACK_STEPS = 16;
+
 function makeCrackLines(
   viewport: Viewport,
   tiles: ContributionTile[],
@@ -102,7 +104,7 @@ function makeCrackLines(
     const bend = (seeded(index + 101) - 0.5) * Math.min(viewport.width, viewport.height) * 0.11;
     const perpendicularX = -Math.sin(angle) * bend;
     const perpendicularY = Math.cos(angle) * bend;
-    const points = [
+    const corners = [
       origin,
       new THREE.Vector2(
         origin.x + (targetX - origin.x) * 0.34 + perpendicularX,
@@ -114,6 +116,19 @@ function makeCrackLines(
       ),
       new THREE.Vector2(targetX, targetY),
     ];
+    const points: THREE.Vector2[] = [];
+    for (let segment = 0; segment < 3; segment += 1) {
+      const from = corners[segment];
+      const to = corners[segment + 1];
+      for (let step = 0; step < CRACK_STEPS; step += 1) {
+        const jag = step === 0 ? 0 : (seeded(index * 131 + segment * 37 + step * 7) - 0.5) * 11;
+        const point = from.clone().lerp(to, step / CRACK_STEPS);
+        point.x += -Math.sin(angle) * jag;
+        point.y += Math.cos(angle) * jag;
+        points.push(point);
+      }
+    }
+    points.push(corners[3]);
     const positions = new Float32Array(points.length * 3);
     points.forEach((point, pointIndex) => {
       positions[pointIndex * 3] = point.x - viewport.width / 2;
@@ -346,11 +361,11 @@ export function createFractureLayer(
 
   const update = (time: number) => {
     const crackGrowth = smoothstep(3.42, 4.52, time);
-    const crackFade = 1 - smoothstep(4.55, 5.25, time);
+    const crackFade = time < 5.5 ? 1 : 0;
     for (const crack of crackData.cracks) {
       const progress = smoothstep(crack.startAt, 4.54, time);
-      crack.line.geometry.setDrawRange(0, Math.ceil(progress * 4));
-      crack.line.material.opacity = crackFade * 0.72 * crackGrowth;
+      crack.line.geometry.setDrawRange(0, Math.ceil(progress * (CRACK_STEPS * 3 + 1)));
+      crack.line.material.opacity = crackFade * 0.8 * crackGrowth;
     }
 
     const dummy = new THREE.Object3D();
@@ -379,7 +394,6 @@ export function createFractureLayer(
 
     if (time >= 4 && page.material.map !== darkTexture) {
       page.material.map = darkTexture;
-      page.material.needsUpdate = true;
     }
 
     fragments.visible = time >= 5.5 && time < 7.25;
@@ -395,7 +409,7 @@ export function createFractureLayer(
         fragment.spin.y * elapsed,
         fragment.spin.z * elapsed,
       );
-      fragment.group.visible = time >= 5.5 + fragment.delay;
+      fragment.group.visible = true; // waits in place until its delay is over
     }
     return { crackGrowth, crackFade };
   };

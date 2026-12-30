@@ -17,16 +17,73 @@ interface PartInstances {
   crackVoxels: SurfaceVoxel[];
 }
 
+export interface MonsterPose {
+  roar: number;
+  lunge: number;
+  /** 0..1 punch of the fists hitting the ground, decays quickly. */
+  slam: number;
+  awake: number;
+  roarStart: number;
+  slamStart: number;
+  mouth: THREE.Vector3;
+}
+
+/** Seconds between the inhale and the roar. */
+export const ROAR_WINDUP = 0.5;
+const FIRST_ROAR = 10.95;
+/** Seconds the fists need before they hit. */
+export const SLAM_WINDUP = 0.85;
+export const FIRST_SLAM = 14.0;
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
 export interface MonsterRig {
   group: THREE.Group;
   floor: THREE.Mesh;
-  update(time: number, pointer: THREE.Vector2): number;
+  update(time: number, delta: number, pointer: THREE.Vector2): MonsterPose;
+  roarAt(time: number): void;
+  slamAt(time: number): void;
   dispose(): void;
+}
+
+/** Critically damped spring: quick to react, never overshoots, frame-rate independent. */
+class Spring {
+  value = 0;
+  private velocity = 0;
+  constructor(private readonly stiffness: number) {}
+  step(target: number, delta: number): number {
+    const steps = Math.max(1, Math.ceil(delta * 120));
+    const h = delta / steps;
+    for (let i = 0; i < steps; i += 1) {
+      this.velocity +=
+        ((target - this.value) * this.stiffness -
+          2 * Math.sqrt(this.stiffness) * this.velocity) * h;
+      this.value += this.velocity * h;
+    }
+    return this.value;
+  }
+}
+
+const easeOutBack = (t: number): number => {
+  const x = clamp(t) - 1;
+  return 1 + 2.1 * x * x * x + 1.1 * x * x;
+};
+
+interface Motion {
+  arrival: number;
+  phase: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  spin: number;
+  size: number;
+  burst: boolean;
 }
 
 const PARTS: VoxelPart[] = [
   "torso",
   "head",
+  "jaw",
   "upperLeft",
   "foreLeft",
   "handLeft",
@@ -56,7 +113,13 @@ function glowSpriteTexture(): THREE.CanvasTexture {
 function createTooth(color: number, length: number): THREE.Mesh {
   const tooth = new THREE.Mesh(
     new THREE.ConeGeometry(0.105, length, 5),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.03 }),
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.5,
+      metalness: 0.03,
+      emissive: 0x7d8f7c,
+      emissiveIntensity: 0.55,
+    }),
   );
   return tooth;
 }
@@ -77,19 +140,17 @@ export function createMonster(
 
   const activity =
     tiles.reduce((sum, tile) => sum + clamp(tile.level / 4), 0) / Math.max(1, tiles.length);
-  const voxels = createSurfaceVoxels(tiles, 2400);
+  const voxels = createSurfaceVoxels(tiles, 14000);
   const crackThreshold = 0.24 + activity * 0.74;
   const partInstances = new Map<VoxelPart, PartInstances>();
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const armorMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    vertexColors: true,
     roughness: 0.78,
     metalness: 0.18,
   });
   const crackMaterial = new THREE.MeshBasicMaterial({
     color: 0xffffff,
-    vertexColors: true,
     transparent: true,
     opacity: 0.82 + activity * 0.18,
   });
@@ -97,7 +158,12 @@ export function createMonster(
   for (const part of PARTS) {
     const group = new THREE.Group();
     group.position.copy(PART_PIVOTS[part]);
-    root.add(group);
+    if (part === "jaw") {
+      group.position.sub(PART_PIVOTS.head);
+      partInstances.get("head")!.group.add(group);
+    } else {
+      root.add(group);
+    }
     const partVoxels = voxels.filter((voxel) => voxel.part === part);
     const armorVoxels = partVoxels.filter((voxel) => !voxel.glow);
     const crackVoxels = partVoxels.filter(
@@ -122,7 +188,7 @@ export function createMonster(
     markBloom(cracks);
     armorVoxels.forEach((voxel, index) => {
       const shade = 0.72 + seeded(voxel.seed + 9) * 0.3;
-      armor.setColorAt(index, new THREE.Color("#77817d").multiplyScalar(shade));
+      armor.setColorAt(index, new THREE.Color("#5d666b").multiplyScalar(shade));
     });
     crackVoxels.forEach((voxel, index) => {
       const ember = 0.88 + seeded(voxel.seed + 19) * (0.25 + (1 - activity) * 0.55);
@@ -135,29 +201,17 @@ export function createMonster(
   }
 
   const head = partInstances.get("head")!.group;
-  const eyeSocketMaterial = new THREE.MeshStandardMaterial({
-    color: 0x111819,
-    roughness: 0.94,
-  });
   const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0x101915 });
-  const eyeGeometry = new THREE.BoxGeometry(0.56, 0.075, 0.085);
-  const socketGeometry = new THREE.SphereGeometry(1, 16, 12);
+  const eyeGeometry = new THREE.BoxGeometry(0.5, 0.11, 0.1);
   const eyeGlows: THREE.Sprite[] = [];
   const glowTexture = glowSpriteTexture();
 
   for (const side of [-1, 1] as const) {
-    const socket = new THREE.Mesh(socketGeometry, eyeSocketMaterial);
-    socket.position.set(side * 0.43, 0.13, 1.95);
-    socket.scale.set(0.39, 0.17, 0.12);
-    head.add(socket);
-
     const eye = new THREE.Mesh(eyeGeometry, eyeMaterial);
     eye.name = "monster-eye";
-    eye.position.set(side * 0.43, 0.13, 2.18);
-    eye.rotation.z = side * 0.16;
-    markBloom(eye);
+    eye.position.set(side * 0.47, 0.13, 0.72);
+    eye.rotation.z = side * 0.3;
     head.add(eye);
-
     const glow = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowTexture,
@@ -166,69 +220,49 @@ export function createMonster(
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         opacity: 0,
+        depthTest: false,
       }),
     );
-    glow.position.copy(eye.position);
-    glow.position.z += 0.045;
-    glow.scale.set(1.0, 0.44, 1);
-    markBloom(glow);
+    glow.position.set(side * 0.47, 0.13, 1.0);
+    glow.scale.set(1.5, 0.9, 1);
     head.add(glow);
     eyeGlows.push(glow);
-
-    const brow = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.39, 0),
-      new THREE.MeshStandardMaterial({ color: 0x58615e, roughness: 0.84, metalness: 0.12 }),
-    );
-    brow.position.set(side * 0.43, 0.37, 1.72);
-    brow.scale.set(1.42, 0.48, 0.56);
-    brow.rotation.z = side * -0.13;
-    brow.castShadow = true;
-    head.add(brow);
   }
 
-  const mouthMaterial = new THREE.MeshBasicMaterial({ color: 0x0a2415 });
-  const mouth = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 20, 12),
-    mouthMaterial,
-  );
-  mouth.position.set(0, -0.12, 2.15);
-  mouth.scale.set(0.56, 0.018, 0.07);
-  markBloom(mouth);
+  const jaw = partInstances.get("jaw")!.group;
+  const teeth: THREE.Mesh[] = [];
+  const mouthMaterial = new THREE.SpriteMaterial({
+    map: glowTexture,
+    color: 0x0a2415,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const mouth = new THREE.Sprite(mouthMaterial);
+  const throatLight = new THREE.PointLight(0x4cff84, 0, 0, 0);
+  throatLight.position.set(0, -0.55, 0.9);
+  head.add(throatLight);
+  mouth.position.set(0, -0.6, 0.95);
+  mouth.scale.set(2.3, 0.1, 1);
   head.add(mouth);
-
-  const upperTeeth: THREE.Mesh[] = [];
-  const lowerTeeth: THREE.Mesh[] = [];
-  for (const x of [-0.42, -0.22, 0, 0.22, 0.42]) {
-    const upperTooth = createTooth(0xc8d1c8, x === 0 ? 0.28 : 0.19);
-    upperTooth.position.set(x, -0.08, 2.16);
-    upperTooth.rotation.z = Math.PI;
-    upperTooth.rotation.x = 0.08;
-    head.add(upperTooth);
-    upperTeeth.push(upperTooth);
-  }
-
-  const jaw = new THREE.Group();
-  jaw.position.set(0, -0.24, 1.95);
-  head.add(jaw);
-  const chin = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.51, 0),
-    new THREE.MeshStandardMaterial({ color: 0x515b59, roughness: 0.88, metalness: 0.12 }),
-  );
-  chin.position.set(0, -0.2, 0.12);
-  chin.scale.set(1.17, 0.43, 0.58);
-  chin.castShadow = true;
-  jaw.add(chin);
-  for (const x of [-0.42, -0.22, 0, 0.22, 0.42]) {
-    const tooth = createTooth(0xc8d1c8, x === 0 ? 0.26 : 0.18);
-    tooth.position.set(x, -0.015, 0.28);
-    tooth.rotation.x = Math.PI / 2;
-    jaw.add(tooth);
-    lowerTeeth.push(tooth);
+  for (const x of [-0.62, -0.38, -0.13, 0.13, 0.38, 0.62]) {
+    const fang = Math.abs(x) === 0.38;
+    const upper = createTooth(0xd6dccf, fang ? 0.44 : 0.26);
+    upper.position.set(x, fang ? -0.62 : -0.54, 1.0);
+    upper.rotation.z = Math.PI;
+    upper.name = "monster-tooth";
+    head.add(upper);
+    teeth.push(upper);
+    const lower = createTooth(0xd6dccf, Math.abs(x) === 0.62 ? 0.4 : 0.22);
+    lower.position.set(x * 1.12, Math.abs(x) === 0.62 ? 0.14 : 0.06, 1.36);
+    lower.name = "monster-tooth";
+    jaw.add(lower);
+    teeth.push(lower);
   }
 
   const shadowFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(20000, 20000),
-    new THREE.MeshStandardMaterial({ color: 0x040608, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x040608, roughness: 1, dithering: true }),
   );
   shadowFloor.rotation.x = -Math.PI / 2;
   shadowFloor.position.y = -viewport.height * 0.5 - 8;
@@ -251,162 +285,283 @@ export function createMonster(
   root.add(debris);
 
   const dummy = new THREE.Object3D();
+  type InstancedVoxels = SurfaceVoxel[];
+  // Random values are computed once, so a frame only does cheap arithmetic.
+  const motions = new Map<InstancedVoxels, Motion[]>();
+  const motionFor = (items: InstancedVoxels): Motion[] => {
+    let list = motions.get(items);
+    if (!list) {
+      list = items.map((voxel) => {
+        const height = clamp((voxel.position.y + 4.5) / 8.2);
+        const angle = seeded(voxel.seed + 55) * Math.PI * 2;
+        const reach = 2.2 + seeded(voxel.seed + 61) * 5.5;
+        return {
+          arrival: 7.75 + height * 1.25 + seeded(voxel.seed + 33) * 0.35,
+          phase: seeded(voxel.seed + 71) * Math.PI * 2,
+          dx: Math.cos(angle) * reach * 1.5,
+          dy: -4.9 - voxel.position.y + seeded(voxel.seed + 81) * 0.3,
+          dz: Math.sin(angle) * reach,
+          spin: (seeded(voxel.seed + 91) - 0.5) * 7,
+          size: voxel.edge * (0.86 + seeded(voxel.seed + 51) * 0.16),
+          burst: seeded(voxel.seed + 241) > 0.965,
+        };
+      });
+      motions.set(items, list);
+    }
+    return list;
+  };
+  const settled = new Set<InstancedVoxels>();
+
+  /** Cubes lift off the ground, swirl inwards and lock into place. */
   const updateInstances = (
     instances: THREE.InstancedMesh,
-    items: SurfaceVoxel[],
+    items: InstancedVoxels,
     pivot: THREE.Vector3,
     time: number,
-    roar: number,
-    shake: number,
+    burst: number,
   ) => {
+    const list = motionFor(items);
+    const assembled = time > 9.5;
+    const onlyBurst = assembled && settled.has(items);
+    if (onlyBurst && burst < 0) return;
     for (let index = 0; index < items.length; index += 1) {
+      const motion = list[index];
+      if (onlyBurst && !motion.burst) continue;
       const voxel = items[index];
-      const normalizedHeight = clamp((voxel.position.y + 4.5) / 8.2);
-      const arrival = 7.08 + normalizedHeight * 1.04 + seeded(voxel.seed + 33) * 0.2;
-      const assembly = smoothstep(arrival - 0.6, arrival + 0.12, time);
-      const flutter = (1 - assembly) * (1 - smoothstep(8.9, 9.3, time));
-      const burst = roar * (seeded(voxel.seed + 241) > 0.955 ? 1 : 0);
-      const size = voxel.edge * (0.56 + seeded(voxel.seed + 51) * 0.18);
+      const t = clamp((time - motion.arrival + 0.95) / 0.95);
+      const travel = t * t * t * (t * (t * 6 - 15) + 10);
+      const away = 1 - travel;
+      const swirl = away * travel * 4;
+      const grow = clamp((time - 6.9 - motion.phase * 0.08) / 0.35);
+      const thrown = motion.burst ? Math.max(0, burst) : 0;
       dummy.position.set(
-        voxel.position.x - pivot.x +
-          Math.sin(voxel.seed * 0.02 + time * 5) * flutter * 2.4 +
-          (seeded(voxel.seed + 55) - 0.5) * burst * 3.2,
-        voxel.position.y - pivot.y -
-          (1 - assembly) * (4.1 + (1 - normalizedHeight) * 2.8) +
-          Math.cos(voxel.seed * 0.019 + time * 6) * flutter * 2.2 +
-          (seeded(voxel.seed + 61) - 0.5) * burst * 1.8,
-        voxel.position.z - pivot.z +
-          flutter * (8 + seeded(voxel.seed + 81) * 9) +
-          burst * (12 + shake * 9),
+        voxel.position.x - pivot.x + motion.dx * away + Math.cos(motion.phase + travel * 5) * swirl * 1.5 +
+          motion.dx * thrown * 0.22,
+        voxel.position.y - pivot.y + motion.dy * away + swirl * 0.8 + thrown * 0.9,
+        voxel.position.z - pivot.z + motion.dz * away + Math.sin(motion.phase + travel * 5) * swirl * 1.5 +
+          thrown * 2.6,
       );
-      dummy.rotation.set(
-        (seeded(voxel.seed + 91) - 0.5) * flutter * 0.42,
-        (seeded(voxel.seed + 101) - 0.5) * flutter * 0.42,
-        Math.sin(time * 4 + voxel.seed) * flutter * 0.3,
-      );
-      dummy.scale.setScalar(size * Math.max(0.015, assembly));
+      const spin = motion.spin * (away + thrown);
+      dummy.rotation.set(spin, spin * 0.7, spin * 0.4);
+      dummy.scale.setScalar(motion.size * Math.max(0.001, grow));
       dummy.updateMatrix();
       instances.setMatrixAt(index, dummy.matrix);
     }
+    if (assembled) settled.add(items);
     instances.instanceMatrix.needsUpdate = true;
   };
 
-  const update = (time: number, pointer: THREE.Vector2): number => {
-    const assembly = smoothstep(7, 9.0, time);
-    const roar =
-      smoothstep(10.96, 11.2, time) * (1 - smoothstep(11.52, 11.82, time));
-    const eyeOn = smoothstep(9.92, 10.08, time);
-    const approach = smoothstep(10.7, 11.3, time);
-    const breath = time >= 9 ? Math.sin((time - 9) * 1.8) * 0.025 : 0;
-    root.position.set(0, -viewport.height * 0.055 + breath * viewport.height, approach * 220);
-    root.scale.set(unit * (1 + breath * 0.38), unit * (1 + breath), unit * (1 + breath * 0.38));
-    root.rotation.x = -0.07 - approach * 0.14;
+  const eyes = head.children.filter((child) => child.name === "monster-eye");
+  const yaw = new Spring(55);
+  const pitch = new Spring(55);
+  const bodyYaw = new Spring(14);
+  const bodyLean = new Spring(14);
+  let roarStart = FIRST_ROAR;
+  let slamStart = FIRST_SLAM;
+  let previousLunge = 0;
+  const mouthWorld = new THREE.Vector3();
+  const shoulderTurn = new THREE.Quaternion();
+  const elbowTurn = new THREE.Quaternion();
+  const sideTurn = new THREE.Quaternion();
+  const shoulder = new THREE.Vector3();
+  const elbow = new THREE.Vector3();
+  let wasBursting = false;
+
+  const update = (time: number, delta: number, pointer: THREE.Vector2): MonsterPose => {
+    // --- roar choreography: wind up, snap forward, tremble, ease back ---
+    const since = time - roarStart;
+    const windup = smoothstep(-ROAR_WINDUP, -0.06, since) * (1 - smoothstep(-0.06, 0.12, since));
+    const strike = since <= 0 ? 0 : easeOutBack(since / 0.42);
+    const retreat = 0.55 * smoothstep(1.7, 3.3, since);
+    const lunge = (previousLunge + (1 - previousLunge) * strike) - retreat * strike;
+    const roar = smoothstep(0, 0.16, since) * (1 - smoothstep(1.25, 1.9, since));
+
+    // --- fists: raise, smash, hold, recover ---
+    const hit = time - slamStart;
+    const smash = smoothstep(-0.15, 0, hit);
+    const raise = smoothstep(-SLAM_WINDUP, -0.24, hit) * (1 - smash);
+    const planted = smash * (1 - smoothstep(0.75, 1.9, hit));
+    const slam = hit < 0 ? 0 : Math.exp(-hit / 0.3);
+
+    // --- waking up ---
+    const rise = smoothstep(7.4, 9.7, time);
+    const heave = Math.sin(clamp((time - 7.4) / 2.3) * Math.PI * 3) * (1 - rise) * 0.05;
+    const awake = smoothstep(9.55, 10.35, time);
+    const eyeOn = smoothstep(9.92, 10.2, time);
+    const calm = smoothstep(9.4, 10.4, time);
+    const breath = Math.sin((time - 9.4) * 1.75) * calm;
+
+    // --- look at the pointer: up is up, down is down ---
+    const attention = smoothstep(10.0, 10.5, time) * (1 - roar * 0.55);
+    const lookX = clamp(pointer.x, -1, 1);
+    const lookY = clamp(pointer.y - 0.05, -1, 1);
+    yaw.step(lookX * 0.62 * attention, delta);
+    // The camera sits low, so looking up needs less travel to keep the eyes visible.
+    pitch.step(-lookY * (lookY > 0 ? 0.13 : 0.36) * attention, delta);
+    bodyYaw.step(lookX * 0.14 * attention, delta);
+    bodyLean.step(-lookY * 0.045 * attention, delta);
+
+    root.position.set(
+      bodyYaw.value * unit * 0.9,
+      viewport.height * (-0.055 - 0.2 * (1 - rise) + heave + breath * 0.007 + windup * 0.02 + raise * 0.05 - planted * 0.07),
+      lunge * 220 - windup * 90 - raise * 110 + planted * 90,
+    );
+    root.scale.set(
+      unit * (1 + breath * 0.008),
+      unit * (1 + breath * 0.005),
+      unit * (1 + breath * 0.014),
+    );
+    root.rotation.set(
+      -0.07 + (1 - rise) * 0.2 - lunge * 0.14 - windup * 0.1 + bodyLean.value - raise * 0.16 + planted * 0.2,
+      bodyYaw.value,
+      Math.sin(time * 0.6) * 0.008 * calm,
+    );
 
     const headParts = partInstances.get("head")!;
+    const tremble = roar * 0.018;
     headParts.group.position.set(
       PART_PIVOTS.head.x,
-      PART_PIVOTS.head.y - approach * 1.4,
-      PART_PIVOTS.head.z + approach * 0.45,
+      PART_PIVOTS.head.y - lunge * 1.4 + breath * 0.035 + windup * 0.22,
+      PART_PIVOTS.head.z + lunge * 0.45 - windup * 0.25,
     );
     headParts.group.rotation.set(
-      pointer.y * 0.1 - approach * 0.08,
-      pointer.x * 0.2 + Math.sin(time * 0.4) * 0.018,
-      Math.sin(time * 0.55) * 0.012,
+      pitch.value + (1 - awake) * 0.55 - windup * 0.3 - roar * 0.12 + breath * 0.012 -
+        raise * 0.22 - planted * 0.12 +
+        Math.sin(time * 53) * tremble,
+      yaw.value + Math.sin(time * 0.43) * 0.02 * calm + Math.sin(time * 47) * tremble,
+      -yaw.value * 0.14 + Math.sin(time * 0.55) * 0.012 * calm + Math.sin(time * 41) * tremble,
     );
-    headParts.group.scale.setScalar(1 + approach * 0.28);
-    jaw.rotation.x = roar * 0.92;
-    mouth.scale.y = 0.025 + roar * 0.38;
-    mouth.visible = true;
+    headParts.group.scale.setScalar(1 + lunge * 0.28);
+
+    // --- face ---
+    const faceOn = smoothstep(9.0, 9.5, time);
+    teeth.forEach((tooth) => tooth.scale.setScalar(Math.max(0.001, faceOn)));
+    const blinkCycle = (time * 0.23) % 1;
+    const blink = time > 13 && roar < 0.01 ? Math.sin(clamp(blinkCycle / 0.045) * Math.PI) : 0;
+    eyes.forEach((eye) => {
+      eye.visible = faceOn > 0.5;
+      eye.scale.y = Math.max(0.06, (0.12 + 0.88 * eyeOn) * (1 - blink) * (1 + roar * 0.35));
+    });
+    jaw.rotation.x =
+      0.05 + (0.03 + breath * 0.03) * calm + windup * 0.12 +
+      roar * (0.64 + Math.sin(time * 49) * 0.035) + raise * 0.3 + planted * 0.36;
+    mouth.scale.y = 0.35 + roar * 1.5;
+    mouth.position.y = -0.55 - roar * 0.3;
+    throatLight.intensity = eyeOn * (0.25 + breath * 0.08) + windup * 0.5 + (roar + planted * 0.5 + raise * 0.25) * 2.6;
     eyeMaterial.color.setRGB(
       0.015 + eyeOn * (0.35 + roar * 0.12),
       0.025 + eyeOn * (0.82 + roar * 0.12),
       0.02 + eyeOn * (0.42 + roar * 0.12),
     );
     eyeGlows.forEach((glow) => {
-      glow.material.opacity =
-        eyeOn * (0.42 + Math.sin(time * 2.3) * 0.08 + activity * 0.08);
+      glow.material.opacity = eyeOn * (1 - blink) * (0.46 + breath * 0.06 + activity * 0.08);
     });
     mouthMaterial.color.setRGB(
-      0.01 + roar * 0.2,
-      0.03 + roar * 0.88,
-      0.015 + roar * 0.38,
+      0.05 * eyeOn + roar * 0.55,
+      0.25 * eyeOn + roar * 1.6,
+      0.1 * eyeOn + roar * 0.8,
     );
-    upperTeeth.forEach((tooth) => {
-      tooth.visible = true;
-    });
-    lowerTeeth.forEach((tooth) => {
-      tooth.visible = true;
-    });
+    // The cracks beat like a heart: two quick pulses, then rest.
+    const pulse = (time * 1.15) % 1;
+    const heart = calm * (Math.exp(-pulse * 9) + 0.6 * Math.exp(-Math.max(0, pulse - 0.24) * 11) * (pulse > 0.24 ? 1 : 0));
+    crackMaterial.color.setScalar(0.62 + 0.45 * heart + 0.6 * Math.max(roar, slam));
 
+    // --- body parts ---
+    const thrown = smoothstep(0, 0.3, since) * (1 - smoothstep(0.55, 1.5, since));
+    const bursting = thrown > 0;
+    const burst = bursting ? thrown : wasBursting ? 0 : -1;
+    wasBursting = bursting;
     for (const [part, data] of partInstances) {
-      if (part === "head") continue;
       const side = part.endsWith("Left") ? -1 : part.endsWith("Right") ? 1 : 0;
       if (part.startsWith("upper")) {
-        data.group.rotation.z = -side * (0.04 + assembly * 0.24 + roar * 0.07);
-        data.group.rotation.x = 0.08 + assembly * 0.16;
+        data.group.rotation.z = -side * (0.04 + rise * 0.24 + roar * 0.1 + breath * 0.012 - windup * 0.06);
+        data.group.rotation.x = 0.08 + rise * 0.16 - windup * 0.1;
       } else if (part.startsWith("fore")) {
-        data.group.rotation.z = side * (0.025 + assembly * 0.15);
-        data.group.rotation.x = 0.08 + assembly * 0.1;
+        data.group.rotation.z = side * (0.025 + rise * 0.15 + breath * 0.008);
+        data.group.rotation.x = 0.08 + rise * 0.1;
       } else if (part.startsWith("hand")) {
-        data.group.rotation.x = -0.12 - assembly * 0.22;
-        data.group.rotation.z = side * (0.035 + assembly * 0.06);
+        data.group.rotation.x = -0.12 - rise * 0.22;
+        data.group.rotation.z = side * (0.035 + rise * 0.06);
       }
-
       const pivot = PART_PIVOTS[part];
-      updateInstances(data.armor, data.armorVoxels, pivot, time, roar, approach);
-      updateInstances(data.cracks, data.crackVoxels, pivot, time, roar, approach);
+      if (side !== 0) {
+        // The rest pose above stays; the whole arm then swings around the shoulder.
+        const left = side < 0;
+        shoulder.copy(PART_PIVOTS[left ? "upperLeft" : "upperRight"]);
+        elbow.copy(PART_PIVOTS[left ? "foreLeft" : "foreRight"]).sub(shoulder);
+        shoulderTurn.setFromAxisAngle(X_AXIS, -(raise * 2.55 + planted * 0.72 + roar * 0.3 + windup * -0.12));
+        sideTurn.setFromAxisAngle(Z_AXIS, side * (roar * 0.24 - planted * 0.2 - raise * 0.08));
+        shoulderTurn.multiply(sideTurn);
+        elbowTurn.setFromAxisAngle(X_AXIS, -(raise * 0.55 + planted * 0.12 + roar * 0.45));
+        data.group.position.copy(pivot).sub(shoulder);
+        if (!part.startsWith("upper")) {
+          data.group.position.sub(elbow).applyQuaternion(elbowTurn).add(elbow);
+          data.group.quaternion.premultiply(elbowTurn);
+        }
+        data.group.position.applyQuaternion(shoulderTurn).add(shoulder);
+        data.group.quaternion.premultiply(shoulderTurn);
+      }
+      const partBurst = part === "jaw" ? -1 : burst;
+      updateInstances(data.armor, data.armorVoxels, pivot, time, partBurst);
+      updateInstances(data.cracks, data.crackVoxels, pivot, time, partBurst);
     }
 
-    const headPivot = PART_PIVOTS.head;
-    updateInstances(
-      headParts.armor,
-      headParts.armorVoxels,
-      headPivot,
-      time,
-      roar,
-      approach,
-    );
-    updateInstances(
-      headParts.cracks,
-      headParts.crackVoxels,
-      headPivot,
-      time,
-      roar,
-      approach,
-    );
-
-    for (let index = 0; index < debris.count; index += 1) {
-      const seed = index + 401;
-      const phase = smoothstep(10.98, 11.18, time) * (1 - smoothstep(11.42, 11.78, time));
-      const angle = seeded(seed) * Math.PI * 2 + time * (2 + seeded(seed + 3));
-      const distance = 1.5 + seeded(seed + 7) * 4 + phase * (8 + seeded(seed + 11) * 12);
-      dummy.position.set(
-        Math.cos(angle) * distance,
-        Math.sin(angle * 1.7) * distance * 0.55,
-        3.2 + phase * (12 + seeded(seed + 13) * 16),
-      );
-      dummy.rotation.set(
-        time * (0.6 + seeded(seed + 17) * 2),
-        time * (0.8 + seeded(seed + 19) * 2),
-        time * (0.7 + seeded(seed + 23) * 2),
-      );
-      dummy.scale.setScalar(0.11 + seeded(seed + 29) * 0.1);
-      dummy.updateMatrix();
-      debris.setMatrixAt(index, dummy.matrix);
+    // --- loose cubes ---
+    const floating = smoothstep(6.9, 7.4, time) * (1 - smoothstep(8.4, 9.3, time));
+    debris.visible = floating > 0 || thrown > 0;
+    if (debris.visible) {
+      for (let index = 0; index < debris.count; index += 1) {
+        const seed = index + 401;
+        const angle = seeded(seed) * Math.PI * 2 + time * (0.5 + seeded(seed + 3) * 0.6);
+        const distance = 1.5 + seeded(seed + 7) * 4 + thrown * (4 + seeded(seed + 11) * 6);
+        dummy.position.set(
+          Math.cos(angle) * distance,
+          Math.sin(angle * 1.7) * distance * 0.55,
+          3.2 + thrown * (2 + seeded(seed + 13) * 3),
+        );
+        dummy.rotation.set(
+          time * (0.6 + seeded(seed + 17)),
+          time * (0.8 + seeded(seed + 19)),
+          time * (0.7 + seeded(seed + 23)),
+        );
+        dummy.scale.setScalar(
+          (0.11 + seeded(seed + 29) * 0.1) * Math.max(0.001, floating, thrown),
+        );
+        dummy.updateMatrix();
+        debris.setMatrixAt(index, dummy.matrix);
+      }
+      debris.instanceMatrix.needsUpdate = true;
     }
-    debris.instanceMatrix.needsUpdate = true;
 
-    return assembly;
+    root.updateWorldMatrix(true, false);
+    head.updateWorldMatrix(false, false);
+    mouthWorld.set(0, -0.75, 1.1).applyMatrix4(head.matrixWorld);
+    return {
+      roar,
+      lunge,
+      slam,
+      awake: eyeOn,
+      roarStart,
+      slamStart,
+      mouth: mouthWorld,
+    };
+  };
+
+  const slamAt = (time: number) => {
+    slamStart = time;
+  };
+
+  const roarAt = (time: number) => {
+    previousLunge = 0.45;
+    roarStart = time;
   };
 
   const dispose = () => {
     geometry.dispose();
     armorMaterial.dispose();
     crackMaterial.dispose();
-    eyeSocketMaterial.dispose();
     eyeMaterial.dispose();
     eyeGeometry.dispose();
-    socketGeometry.dispose();
     glowTexture.dispose();
     debrisGeometry.dispose();
     debrisMaterial.dispose();
@@ -423,7 +578,6 @@ export function createMonster(
           if (
             material !== armorMaterial &&
             material !== crackMaterial &&
-            material !== eyeSocketMaterial &&
             material !== eyeMaterial &&
             material !== debrisMaterial
           ) {
@@ -434,5 +588,5 @@ export function createMonster(
     });
   };
 
-  return { group: root, floor: shadowFloor, update, dispose };
+  return { group: root, floor: shadowFloor, update, roarAt, slamAt, dispose };
 }

@@ -31,6 +31,9 @@ function keyFor(x: number, y: number): string {
 
 export class TilePhysics {
   readonly bodies: TileBody[];
+  /** Time not simulated yet; used to extrapolate so motion is smooth at any refresh rate. */
+  remainder = 0;
+  landings: number[] = [];
   private accumulator = 0;
   private readonly floorY: number;
   private readonly width: number;
@@ -85,10 +88,11 @@ export class TilePhysics {
 
   update(time: number, delta: number): void {
     this.accumulator += Math.min(delta, 0.1);
-    while (this.accumulator >= FIXED_STEP) {
+    while (this.accumulator >= FIXED_STEP - 1e-6) {
       this.step(time - this.accumulator + FIXED_STEP);
       this.accumulator -= FIXED_STEP;
     }
+    this.remainder = this.accumulator;
   }
 
   private step(time: number): void {
@@ -148,8 +152,9 @@ export class TilePhysics {
       const floor = this.floorY + halfHeight;
       if (body.y < floor) {
         body.y = floor;
+        if (body.vy < -260) this.landings.push(Math.min(1, -body.vy / 1500));
         if (body.vy < -55) {
-          body.vy *= -0.19;
+          body.vy *= -(0.24 + seeded(index + 211) * 0.2);
           body.vx *= 0.72;
           body.wz *= 0.72;
         } else {

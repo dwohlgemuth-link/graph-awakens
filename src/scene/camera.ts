@@ -4,35 +4,48 @@ import { lerp, smoothstep } from "./math.js";
 export interface CameraRig {
   camera: THREE.PerspectiveCamera;
   distance: number;
-  update(time: number, shake: number): void;
+  update(time: number, lunge: number, shake: number): void;
 }
 
+/** Smooth, band-limited wobble. Unlike per-frame noise it never looks like stutter. */
+const wobble = (time: number, offset: number): number =>
+  Math.sin(time * 37.7 + offset) * 0.5 +
+  Math.sin(time * 23.3 + offset * 2.1) * 0.35 +
+  Math.sin(time * 61.1 + offset * 3.7) * 0.15;
+
 export function createCamera(width: number, height: number): CameraRig {
-  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * 1250)));
+  const distance = 1250;
+  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * distance)));
   const camera = new THREE.PerspectiveCamera(fov, width / height, 2, 7000);
-  const distance = height / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)));
   camera.position.set(0, 0, distance);
   camera.lookAt(0, 0, 0);
 
   return {
     camera,
     distance,
-    update(time, shake) {
-      const lower = smoothstep(6.9, 8.7, time);
-      const approach = smoothstep(8.6, 10.7, time);
-      const lunge = smoothstep(10.85, 11.3, time);
-      const shakeAmount = time >= 11.15 && time < 11.85 ? shake : 0;
+    update(time, lunge, shake) {
+      const lower = smoothstep(6.6, 9.4, time);
+      const approach = smoothstep(7.6, 10.6, time);
+      const drift = smoothstep(7.2, 9.5, time);
+      const swayX = Math.sin(time * 0.37) * width * 0.012 * drift;
+      const swayY = Math.sin(time * 0.29 + 1) * height * 0.008 * drift;
+      const x = wobble(time, 0) * shake;
+      const y = wobble(time, 4.2) * shake;
+      // Sweeps around the monster while it assembles, then settles in front of it.
+      const travel = smoothstep(6.5, 10.3, time);
+      const orbit = Math.sin(travel * Math.PI * 2) * 0.36 + Math.sin(time * 0.31) * 0.05 * smoothstep(10.3, 13, time);
+      // Creeps towards the page while the cracks spread.
+      const push = smoothstep(2.4, 5.5, time) * (1 - smoothstep(5.5, 6.6, time));
+      const radius =
+        lerp(distance, distance * 0.82, approach) * lerp(1, 1.04, lunge) * (1 - push * 0.075) *
+        (1 + Math.sin(travel * Math.PI) * 0.12);
       camera.position.set(
-        Math.sin(time * 29) * shakeAmount,
-        lerp(0, -height * 0.25, lower) + Math.cos(time * 33) * shakeAmount,
-        lerp(distance, distance * 0.82, approach) * lerp(1, 0.76, lunge),
+        Math.sin(orbit) * radius + swayX + x,
+        lerp(0, -height * (0.25 - 0.1 * lunge), lower) + swayY + y,
+        Math.cos(orbit) * radius,
       );
-      camera.lookAt(
-        Math.sin(time * 23) * shakeAmount * 0.35,
-        lerp(0, height * (0.15 + 0.95 * lunge), lower) +
-          Math.sin(time * 37) * shakeAmount * 0.3,
-        lerp(0, height * 0.1, lunge),
-      );
+      camera.lookAt(x * 0.6, lerp(0, height * (0.12 - 0.17 * lunge), lower) + y * 0.6, 0);
+      camera.rotateZ((wobble(time, 9.1) * shake) / 2600 - orbit * 0.1);
     },
   };
 }

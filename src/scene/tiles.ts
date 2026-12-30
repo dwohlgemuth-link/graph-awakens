@@ -4,7 +4,8 @@ import { TilePhysics } from "./physics.js";
 import type { ContributionTile, Viewport } from "./types.js";
 
 export interface TileLayer {
-  update(time: number, delta: number): void;
+  /** Returns the impact strengths of cubes that hit the ground in this frame. */
+  update(time: number, delta: number): number[];
   inspect(): {
     active: number;
     minY: number;
@@ -66,8 +67,10 @@ export function createTileLayer(
     [0.5, -0.5],
     [-0.5, -0.5],
   ] as const;
-  const update = (time: number, delta: number) => {
+  const update = (time: number, delta: number): number[] => {
+    physics.landings.length = 0;
     physics.update(time, delta);
+    const ahead = physics.remainder;
     for (let index = 0; index < tiles.length; index += 1) {
       const tile = tiles[index];
       const body = physics.bodies[index];
@@ -129,8 +132,16 @@ export function createTileLayer(
 
       const release = body.active ? 1 : 0;
       const fade = 1 - smoothstep(8.98, 9.3, time);
-      dummy.position.set(body.x, body.y, body.z);
-      dummy.rotation.set(body.rx, body.ry, body.rz);
+      dummy.position.set(
+        body.x + (body.active ? body.vx * ahead : 0),
+        body.y + (body.active ? body.vy * ahead : 0),
+        body.z + (body.active ? body.vz * ahead : 0),
+      );
+      dummy.rotation.set(
+        body.rx + body.wx * (body.active ? ahead : 0),
+        body.ry + body.wy * (body.active ? ahead : 0),
+        body.rz + body.wz * (body.active ? ahead : 0),
+      );
       dummy.scale.set(body.width * release * fade, body.height * release * fade, body.depth * release * fade);
       dummy.updateMatrix();
       cubes.setMatrixAt(index, dummy.matrix);
@@ -139,6 +150,7 @@ export function createTileLayer(
     cubes.instanceMatrix.needsUpdate = true;
     patches.visible = time >= 0.025 && time < 9.02;
     cubes.visible = time >= 2.5 && time < 9.3;
+    return physics.landings;
   };
 
   return {

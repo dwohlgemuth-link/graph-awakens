@@ -5,6 +5,7 @@ import type { ContributionTile } from "./types.js";
 export type VoxelPart =
   | "torso"
   | "head"
+  | "jaw"
   | "upperLeft"
   | "foreLeft"
   | "handLeft"
@@ -87,6 +88,13 @@ const roundBox = (
   },
 });
 
+const carve = (shape: SdfShape, holes: SdfShape[]): SdfShape => ({
+  part: shape.part,
+  distance(point) {
+    return Math.max(shape.distance(point), ...holes.map((hole) => -hole.distance(point)));
+  },
+});
+
 function createShapes(): SdfShape[] {
   const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const shapes: SdfShape[] = [
@@ -95,9 +103,18 @@ function createShapes(): SdfShape[] {
     ellipsoid("torso", p(-1.45, 0.82, -0.03), p(1.28, 1.04, 1.2)),
     ellipsoid("torso", p(1.45, 0.82, -0.03), p(1.28, 1.04, 1.2)),
     capsule("torso", p(0, 0.65, 0.1), p(0, 1.58, 0.68), 0.72),
-    roundBox("head", p(0, 1.48, 1.04), p(0.9, 0.76, 0.82), 0.22),
-    ellipsoid("head", p(-0.43, 2.03, 1.48), p(0.56, 0.24, 0.35)),
-    ellipsoid("head", p(0.43, 2.03, 1.48), p(0.56, 0.24, 0.35)),
+    carve(roundBox("head", p(0, 1.62, 1.02), p(1.02, 0.7, 0.92), 0.26), [
+      ellipsoid("head", p(-0.47, 1.6, 2.0), p(0.42, 0.2, 0.42)),
+      ellipsoid("head", p(0.47, 1.6, 2.0), p(0.42, 0.2, 0.42)),
+    ]),
+    capsule("head", p(-1.02, 2.12, 1.8), p(-0.08, 1.8, 2.04), 0.19),
+    capsule("head", p(1.02, 2.12, 1.8), p(0.08, 1.8, 2.04), 0.19),
+    roundBox("head", p(0, 1.2, 1.72), p(0.74, 0.17, 0.42), 0.12),
+    capsule("head", p(-0.86, 2.1, 0.9), p(-1.62, 2.75, 0.95), 0.27),
+    capsule("head", p(-1.62, 2.75, 0.95), p(-1.55, 3.55, 1.35), 0.16),
+    capsule("head", p(0.86, 2.1, 0.9), p(1.62, 2.75, 0.95), 0.27),
+    capsule("head", p(1.62, 2.75, 0.95), p(1.55, 3.55, 1.35), 0.16),
+    roundBox("jaw", p(0, 0.62, 1.4), p(0.88, 0.2, 0.82), 0.14),
   ];
 
   for (const side of [-1, 1] as const) {
@@ -151,15 +168,15 @@ function pointSegmentDistance(
   start: THREE.Vector3,
   end: THREE.Vector3,
 ): number {
-  const segment = end.clone().sub(start);
-  const offset = point.clone().sub(start);
+  const segment = end.clone().sub(start).setZ(0);
+  const offset = point.clone().sub(start).setZ(0);
   const t = clamp(offset.dot(segment) / segment.lengthSq());
   return offset.sub(segment.multiplyScalar(t)).length();
 }
 
 function crackGlow(point: THREE.Vector3, step: number): boolean {
-  if (point.z < 0.74) return false;
-  return CRACKS.some(([start, end]) => pointSegmentDistance(point, start, end) < step * 0.56);
+  if (point.z < 0.35) return false;
+  return CRACKS.some(([start, end]) => pointSegmentDistance(point, start, end) < step * 0.62);
 }
 
 export function createSurfaceVoxels(tiles: ContributionTile[], maxCount = 6000): SurfaceVoxel[] {
@@ -229,7 +246,10 @@ export function createSurfaceVoxels(tiles: ContributionTile[], maxCount = 6000):
         surface.push({
           position,
           part: shapes[owners[index]].part,
-          glow: crackGlow(position, step),
+          glow:
+            shapes[owners[index]].part !== "head" &&
+            shapes[owners[index]].part !== "jaw" &&
+            crackGlow(position, step),
           edge: step * (0.86 + seeded(seed) * 0.24),
           seed,
         });
@@ -245,6 +265,7 @@ export function createSurfaceVoxels(tiles: ContributionTile[], maxCount = 6000):
 export const PART_PIVOTS: Record<VoxelPart, THREE.Vector3> = {
   torso: new THREE.Vector3(0, 0, 0),
   head: new THREE.Vector3(0, 1.48, 1.04),
+  jaw: new THREE.Vector3(0, 0.85, 0.75),
   upperLeft: new THREE.Vector3(-1.95, 0.74, 0.02),
   foreLeft: new THREE.Vector3(-2.45, -1.08, 0.3),
   handLeft: new THREE.Vector3(-2.7, -3.32, 0.92),

@@ -2,7 +2,11 @@
 
 An Edge/Chrome extension that turns a GitHub contribution graph into a brief, local WebGL voxel-monster sequence.
 
-> The included build has not yet been verified in a browser, and browser-captured screenshots are not available yet.
+![The page shatters](docs/shatter.jpg)
+![The monster roars](docs/roar.jpg)
+![The fists hit the ground](docs/slam.jpg)
+
+*Frames rendered on the included demo page.*
 
 ## Try it
 
@@ -10,7 +14,17 @@ An Edge/Chrome extension that turns a GitHub contribution graph into a brief, lo
 2. In Edge, open `edge://extensions`; in Chrome, open `chrome://extensions`.
 3. Turn on **Developer mode**.
 4. Choose **Load unpacked** and select this repository's `dist/` folder.
-5. Open a GitHub profile, click the extension icon, then click a contribution square. Press **Esc** to stop and restore the page.
+5. Open a GitHub profile (reload it if it was already open) and scroll to the contribution graph.
+6. Click the extension icon. A green **ON** badge appears.
+7. Click a contribution square and turn your sound on.
+
+| Input | What happens |
+| --- | --- |
+| Move the mouse | The monster looks at your pointer |
+| Click (after the intro) | It roars, then smashes the ground, in turns |
+| **Esc** | Stops and restores the page |
+
+The badge shows **NO** outside `github.com`, **?** if no graph was found and **ERR** if the browser blocked the start. The sequence contains short light flashes and camera shake.
 
 ## How it works
 
