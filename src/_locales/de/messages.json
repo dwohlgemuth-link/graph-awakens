@@ -22,5 +22,17 @@
   },
   "errorDecode": {
     "message": "The Graph Awakens konnte das Bild der Seite nicht lesen."
+  },
+  "updateTitle": {
+    "message": "The Graph Awakens: neue Version"
+  },
+  "updateHelp": {
+    "message": "ZIP über deinen bisherigen Ordner entpacken, dann auf der Erweiterungsseite bei der Erweiterung auf den Neu-laden-Pfeil klicken."
+  },
+  "updateDownload": {
+    "message": "Herunterladen"
+  },
+  "updateLater": {
+    "message": "Später"
   }
 }

@@ -24,7 +24,7 @@
 - 👀 **Es beobachtet dich.** Der Kopf folgt deiner Maus.
 - 🔊 **Sound ohne Sounddateien.** Jeder Riss, jeder Blitz und jedes Brüllen entsteht live in deinem Browser.
 - 🌱 **Klappt mit jedem Graph.** Auch ein fast leerer weckt etwas auf.
-- 🔒 **Privat.** Kein Tracking, keine Speicherung, keine eigenen Anfragen ins Netz.
+- 🔒 **Privat.** Kein Tracking, keine Speicherung, und nur eine einzige Anfrage: Gibt es eine neue Version?
 
 ## Installieren
 
@@ -32,6 +32,8 @@
 2. `chrome://extensions` oder `edge://extensions` öffnen und den **Entwicklermodus** einschalten.
 3. **Entpackte Erweiterung laden** wählen und den entpackten Ordner `graph-awakens` auswählen.
 4. Die Erweiterung über das Puzzle-Symbol anpinnen.
+
+**Updates:** Gibt es eine neue Version, erscheint nach dem Klick auf das Symbol ein kleiner Hinweis mit Download-Knopf. ZIP über den bisherigen Ordner entpacken und auf der Erweiterungsseite auf den Neu-laden-Pfeil klicken.
 
 ## Aufwecken
 
@@ -101,7 +103,7 @@ Das Content-Skript liest Datum, Stufe und Farbe der sichtbaren Kästchen. Der Se
 
 ## Datenschutz
 
-Die Erweiterung verlangt nur `activeTab` und `scripting`. Sie stellt keine eigenen Anfragen ins Netz, speichert nichts, verfolgt nichts und rührt dein GitHub-Konto nicht an. Das aufgenommene Bild bleibt im Arbeitsspeicher und wird am Ende der Show verworfen.
+Die Erweiterung verlangt nur `activeTab` und `scripting`. Beim Klick auf ihr Symbol fragt sie einmal bei `api.github.com`, ob es eine neuere Version gibt; über dich oder die Seite wird dabei nichts gesendet, GitHub sieht aber wie bei jedem Besuch deine IP-Adresse. Sie speichert nichts, verfolgt nichts und rührt dein GitHub-Konto nicht an. Das aufgenommene Bild bleibt im Arbeitsspeicher und wird am Ende der Show verworfen.
 
 ## Selbst bauen
 

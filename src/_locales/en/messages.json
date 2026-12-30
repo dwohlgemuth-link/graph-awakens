@@ -22,5 +22,17 @@
   },
   "errorDecode": {
     "message": "The Graph Awakens couldn't decode the captured page image."
+  },
+  "updateTitle": {
+    "message": "The Graph Awakens: new version"
+  },
+  "updateHelp": {
+    "message": "Unpack the ZIP over your current folder, then press the reload arrow of the extension on the extensions page."
+  },
+  "updateDownload": {
+    "message": "Download"
+  },
+  "updateLater": {
+    "message": "Later"
   }
 }

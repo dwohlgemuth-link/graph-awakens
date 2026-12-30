@@ -1,5 +1,6 @@
 import { createAwakeningAudio } from "./audio.js";
 import { text } from "./i18n.js";
+import { NOTICE_ID } from "./update.js";
 import { awaken, type ContributionTile } from "./scene.js";
 
 declare global {
@@ -49,6 +50,8 @@ if (location.hostname === "github.com" && !window.__graphAwakensArmed && !window
     reportState("armed");
 
     const onClick = async (event: MouseEvent) => {
+      const notice = document.getElementById(NOTICE_ID);
+      if (notice && event.composedPath().includes(notice)) return;
       const graphCells = visibleCells();
       const cell = cellAt(graphCells, event.clientX, event.clientY);
       if (!cell) return;
@@ -80,6 +83,11 @@ if (location.hostname === "github.com" && !window.__graphAwakensArmed && !window
       }
 
       try {
+        if (notice) {
+          // Take the update notice out of the picture before the page is captured.
+          notice.remove();
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
         const response = (await chrome.runtime.sendMessage({
           type: "graph-awakens:capture",
         })) as { dataUrl?: string; error?: string } | undefined;

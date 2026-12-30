@@ -24,7 +24,7 @@
 - 👀 **It watches you.** The head follows your mouse.
 - 🔊 **Sound without sound files.** Every crack, zap and roar is synthesized live in your browser.
 - 🌱 **Works with any graph.** Even a nearly empty one wakes something up.
-- 🔒 **Private.** No tracking, no storage, no requests of its own.
+- 🔒 **Private.** No tracking, no storage, and only one request: is there a new version?
 
 ## Install
 
@@ -32,6 +32,8 @@
 2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
 3. Choose **Load unpacked** and select the unpacked `graph-awakens` folder.
 4. Pin the extension through the puzzle icon.
+
+**Updates:** when a new version is out, a small notice with a download button appears after you click the icon. Unpack the ZIP over your current folder and press the reload arrow on the extensions page.
 
 ## Wake it up
 
@@ -101,7 +103,7 @@ The content script reads date, level and color of the visible squares. The servi
 
 ## Privacy
 
-The extension asks only for `activeTab` and `scripting`. It makes no network requests of its own, stores nothing, tracks nothing and does not touch your GitHub account. The captured image stays in memory and is discarded when the show ends.
+The extension asks only for `activeTab` and `scripting`. When you click its icon, it asks `api.github.com` once whether there is a newer version; nothing about you or the page is sent, but GitHub sees your IP address as with any visit. It stores nothing, tracks nothing and does not touch your GitHub account. The captured image stays in memory and is discarded when the show ends.
 
 ## Build
 

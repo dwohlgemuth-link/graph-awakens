@@ -1,4 +1,5 @@
 import { text } from "./i18n.js";
+import { offerUpdate } from "./update.js";
 
 function setBadge(tabId: number, text: string, color: string): void {
   void chrome.action.setBadgeBackgroundColor({ tabId, color });
@@ -25,6 +26,7 @@ chrome.action.onClicked.addListener(async (tab) => {
       target: { tabId },
       files: ["content.js"],
     });
+    void offerUpdate(tabId);
   } catch (error) {
     setBadge(tabId, "ERR", "#b62324");
     console.error("Could not arm The Graph Awakens on this tab.", error);
