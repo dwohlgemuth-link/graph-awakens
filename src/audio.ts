@@ -3,8 +3,14 @@ export interface AwakeningAudio {
   start(lead: number): void;
   tick(): void;
   land(strength: number): void;
-  roar(delay?: number): void;
-  slam(delay?: number): void;
+  /** Both take a time on the show's clock, the same one that position() reports. */
+  roar(at: number): void;
+  slam(at: number): void;
+  /**
+   * How many seconds of the show the listener has heard at the given performance time,
+   * including the delay of the speakers or headphones. Null while no sound is running.
+   */
+  position(now: number): number | null;
   stop(): void;
 }
 
@@ -419,9 +425,13 @@ export function createAwakeningAudio(): AwakeningAudio | null {
   void context.resume();
   const sound = createSoundscape(context, master);
   let lastLanding = 0;
+  let startedAt: number | null = null;
 
   return {
-    start: (lead) => sound.timeline(context.currentTime + lead),
+    start: (lead) => {
+      startedAt = context.currentTime + lead;
+      sound.timeline(startedAt);
+    },
     tick: () => sound.tick(context.currentTime + 0.01),
     land: (strength) => {
       const now = context.currentTime;
@@ -429,8 +439,18 @@ export function createAwakeningAudio(): AwakeningAudio | null {
       lastLanding = now;
       sound.land(now + 0.005, strength);
     },
-    roar: (delay = 0) => sound.roar(context.currentTime + delay),
-    slam: (delay = 0) => sound.slam(context.currentTime + delay),
+    roar: (at) => sound.roar(Math.max(context.currentTime, (startedAt ?? 0) + at)),
+    slam: (at) => sound.slam(Math.max(context.currentTime, (startedAt ?? 0) + at)),
+    position: (now) => {
+      if (startedAt === null || context.state !== "running") return null;
+      const estimate = context.currentTime - (context.outputLatency || context.baseLatency || 0);
+      const stamp = context.getOutputTimestamp?.();
+      const measured = stamp?.performanceTime
+        ? (stamp.contextTime ?? 0) + (now - stamp.performanceTime) / 1000
+        : estimate;
+      // Some browsers report nonsense right after the start.
+      return (Math.abs(measured - estimate) < 0.5 ? measured : estimate) - startedAt;
+    },
     stop: () => {
       master.gain.setTargetAtTime(0, context.currentTime, 0.04);
       window.setTimeout(() => void context.close(), 250);

@@ -197,11 +197,11 @@ export function awaken(
         if (event.button !== 0 || currentTime < busyUntil) return;
         if (nextIsRoar) {
           monster.roarAt(currentTime + ROAR_WINDUP);
-          audio?.roar(ROAR_WINDUP);
+          audio?.roar(currentTime + ROAR_WINDUP);
           busyUntil = currentTime + 3.2;
         } else {
           monster.slamAt(currentTime + SLAM_WINDUP);
-          audio?.slam(SLAM_WINDUP);
+          audio?.slam(currentTime + SLAM_WINDUP);
           busyUntil = currentTime + 3;
         }
         nextIsRoar = !nextIsRoar;
@@ -212,11 +212,19 @@ export function awaken(
 
       const frame = (now: number) => {
         if (disposed) return;
-        const time = Math.max(0, (now - startTime) / 1000);
-        currentTime = time;
-        inspectionTime = time;
         const delta = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
         lastTime = now;
+        // The picture follows the sound the listener really hears. While nothing moves yet
+        // it may jump there; later it only runs a little faster or slower.
+        const heard = audio?.position(now) ?? null;
+        if (heard !== null) {
+          const error = heard - (now - startTime) / 1000;
+          const limit = currentTime < 0.3 ? Infinity : delta * 0.15;
+          startTime -= Math.max(-limit, Math.min(limit, error)) * 1000;
+        }
+        const time = Math.max(currentTime, (now - startTime) / 1000);
+        currentTime = time;
+        inspectionTime = time;
 
         fracture.page.visible = time < 5.55;
         fracture.update(time);

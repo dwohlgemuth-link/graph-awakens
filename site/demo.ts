@@ -3,7 +3,20 @@
 import { createAwakeningAudio } from "../src/audio.js";
 import { awaken, type ContributionTile } from "../src/scene.js";
 
-const toDataUrl = async (url: string): Promise<string> => {
+const pictures = new Map<string, Promise<string>>();
+
+/** Each picture is read only once; the page asks for them before the first click. */
+const toDataUrl = (url: string): Promise<string> => {
+  let picture = pictures.get(url);
+  if (!picture) {
+    picture = readPicture(url);
+    pictures.set(url, picture);
+    picture.catch(() => pictures.delete(url));
+  }
+  return picture;
+};
+
+const readPicture = async (url: string): Promise<string> => {
   const blob = await (await fetch(url)).blob();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
